@@ -21,6 +21,32 @@ extend with confidence. Every change should move us towards that.
 4. The **wayfinder map** (the GitHub issue labelled `wayfinder:map`) for where
    the project is heading and what's still undecided.
 
+## Working the map
+
+The project plan lives in the GitHub issue **"Heimdall v0.1: find the way to a buildable spec"**
+(issue #1, label `wayfinder:map`). Its child issues are **tickets**: questions to decide, not code to write.
+
+**To start:** say "carry on with Heimdall" or "work the map". To pick a ticket yourself, name it.
+
+**How a session goes**
+1. Read the map: Destination, Notes, Decisions so far.
+2. Pick a ticket: the first one that is open, unblocked and unassigned (or the one Harry names).
+3. Claim it before any work: `gh issue edit <n> --add-assignee @me`.
+4. Resolve it according to its label:
+   - `wayfinder:research`: an agent looks it up on its own.
+   - `wayfinder:grilling`: a question-and-answer session with Harry. Never answer for him.
+   - `wayfinder:prototype`: build something rough and throwaway to react to.
+   - `wayfinder:task`: hands-on work that unblocks a decision (e.g. testing on the Thor).
+5. Record it: post the answer as a comment, close the issue, and add one line to the map's "Decisions so far".
+6. Add any new tickets the answer reveals, and move anything now clear out of "Not yet specified".
+
+**Rules**
+- One ticket per session (research tickets excepted).
+- Refer to tickets by their title, not their number.
+- Throwaway work goes on `research/*` or `probe/*` branches and is never merged.
+- Feature code waits until the map produces a spec.
+```
+
 ## Commands
 
 ```bash
