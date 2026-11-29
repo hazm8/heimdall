@@ -1,0 +1,23 @@
+# Build output
+build/
+.gradle/
+.kotlin/
+local.properties
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets: never commit tokens, keystores or device credentials
+*.jks
+*.keystore
+.env
+secrets.properties
+
+# Local agent scratch
+.scratch/

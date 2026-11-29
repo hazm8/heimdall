@@ -1,0 +1,6 @@
+# Optional local hook: `lefthook install`. CI runs the full `./gradlew check` regardless.
+pre-commit:
+  commands:
+    format-and-detekt:
+      glob: "*.{kt,kts}"
+      run: ./gradlew spotlessCheck detekt --console=plain -q

@@ -1,0 +1,46 @@
+# Heimdall detekt rules. Builds on detekt's defaults; only deviations live here.
+# Every override carries a reason. If you want to loosen a rule, change it here
+# with a reason in the PR, never with a @Suppress scattered in code.
+
+complexity:
+  # Small functions are easy to read and easy for agents to reason about.
+  LongMethod:
+    threshold: 40
+  LongParameterList:
+    functionThreshold: 6
+    constructorThreshold: 7
+    # Composables legitimately take many optional parameters (modifier, colours, callbacks).
+    ignoreAnnotated: ['Composable']
+  CyclomaticComplexMethod:
+    threshold: 10
+  # Many small functions in one file is fine; a file with too many is a missing module.
+  TooManyFunctions:
+    thresholdInFiles: 20
+    thresholdInClasses: 15
+    ignorePrivate: true
+
+naming:
+  # Composables are PascalCase by Compose convention.
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+
+style:
+  # Magic numbers in UI code are usually dp/sp values; named constants there hurt readability.
+  MagicNumber:
+    ignorePropertyDeclaration: true
+    ignoreCompanionObjectPropertyDeclaration: true
+    ignoreAnnotated: ['Composable', 'Preview']
+  # TODOs rot. Open an issue instead and link it, or fix it now.
+  ForbiddenComment:
+    active: true
+    comments:
+      - value: 'TODO:'
+        reason: 'Open a GitHub issue instead of leaving a TODO.'
+      - value: 'FIXME:'
+        reason: 'Fix it now or open a GitHub issue.'
+  # Wildcard imports hide where names come from.
+  WildcardImport:
+    active: true
+  UnusedPrivateMember:
+    active: true
+    ignoreAnnotated: ['Preview']
