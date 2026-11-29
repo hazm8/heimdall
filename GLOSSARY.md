@@ -93,6 +93,28 @@ _Avoid_: detail view, terminal view
 The bottom-screen set of actions for the current context, such as the Selection or Focus Mode.
 _Avoid_: toolbar, quick actions, bottom bar
 
+## Security
+
+**Device**:
+A paired Thor (or other client) that Bifrost admits, identified by its own device token.
+_Avoid_: client, user
+
+**Role**:
+What a Device may do through Bifrost: Viewer or Operator.
+_Avoid_: permission level, scope
+
+**Viewer**:
+A Role that can read Sessions, Transcripts and Approvals but change nothing.
+_Avoid_: read-only user
+
+**Operator**:
+A Role that can also send Prompts, interrupt, answer Approvals and create Sessions.
+_Avoid_: admin
+
+**Pairing Code**:
+A short, single-use code shown on the PC and typed on the Thor to enrol a new Device.
+_Avoid_: PIN, password
+
 ## Controls
 
 **Binding**:

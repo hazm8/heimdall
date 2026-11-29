@@ -43,7 +43,8 @@ code, not before. The wayfinder map decides their final shape.
 - `:link`: the connection to Hermes. Its interface is what the UI needs from
   Hermes. It has two adapters: **Fake** (mock Sessions for v0.1) and **Bifrost**
   (the real WebSocket client).
-- `bifrost/`: the PC-side proxy. Its language is still undecided.
+- `bifrost/`: the PC-side proxy, written in Go and built outside Gradle.
+  See [ADR-0003](docs/adr/0003-bifrost-device-security-model.md).
 
 ## Invariants
 
