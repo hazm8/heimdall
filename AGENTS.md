@@ -55,7 +55,8 @@ The project plan lives in the GitHub issue **"Heimdall v0.1: find the way to a b
 ./gradlew :app:installDebug
 ```
 
-JDK 17 and the Android SDK (API 34) are required. A change is not done until
+JDK 17, the Android SDK (API 34) and `python3` are required (`:link` generates its
+wire models from the pinned Hermes contract; see `link/protocol/README.md`). A change is not done until
 `./gradlew check` passes. Never weaken a rule to make it pass; fix the code, or
 argue for changing the rule (with a reason) in `config/detekt/detekt.yml`.
 

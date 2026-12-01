@@ -1,0 +1,2665 @@
+{
+ "openrpc": "1.3.2",
+ "info": {
+  "title": "Hermes TUI/Desktop gateway",
+  "version": "1",
+  "description": "Generated from tui_gateway/contracts by scripts/gen_gateway_contracts.py."
+ },
+ "methods": [
+  {
+   "name": "approval.respond",
+   "summary": "Deliver the user's decision on a dangerous command (falls back to durable identity on a stale sid).",
+   "params": [
+    {
+     "name": "params",
+     "schema": {
+      "$ref": "#/components/schemas/ApprovalRespondParams"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/ApprovalRespondResult"
+    }
+   }
+  },
+  {
+   "name": "prompt.submit",
+   "summary": "Send a user turn to a live session; busy sessions queue / steer / redirect instead of refusing.",
+   "params": [
+    {
+     "name": "params",
+     "schema": {
+      "$ref": "#/components/schemas/PromptSubmitParams"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/PromptSubmitResult"
+    }
+   }
+  },
+  {
+   "name": "session.active_list",
+   "summary": "Live sessions in this process, insertion order (not a DB browser).",
+   "params": [
+    {
+     "name": "params",
+     "schema": {
+      "$ref": "#/components/schemas/SessionActiveListParams"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/SessionActiveListResult"
+    }
+   }
+  },
+  {
+   "name": "session.history",
+   "summary": "The durable display transcript (ancestors included, row ids attached).",
+   "params": [
+    {
+     "name": "params",
+     "schema": {
+      "$ref": "#/components/schemas/SessionHistoryParams"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/SessionHistoryResult"
+    }
+   }
+  },
+  {
+   "name": "session.interrupt",
+   "summary": "Stop the running turn (and streaming TTS); retires the crash-recovery marker.",
+   "params": [
+    {
+     "name": "params",
+     "schema": {
+      "$ref": "#/components/schemas/SessionInterruptParams"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/SessionInterruptResult"
+    }
+   }
+  },
+  {
+   "name": "session.list",
+   "summary": "Human-facing stored sessions, most recent first (sub-agent / kanban sources denied).",
+   "params": [
+    {
+     "name": "params",
+     "schema": {
+      "$ref": "#/components/schemas/SessionListParams"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/SessionListResult"
+    }
+   }
+  },
+  {
+   "name": "session.resume",
+   "summary": "Attach to a stored session: reuse it if live here, else lazy / deferred / cold / eager rebuild.",
+   "params": [
+    {
+     "name": "params",
+     "schema": {
+      "$ref": "#/components/schemas/SessionResumeParams"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/SessionResumeResult"
+    }
+   }
+  }
+ ],
+ "components": {
+  "schemas": {
+   "ApprovalRespondResult": {
+    "additionalProperties": false,
+    "properties": {
+     "resolved": {
+      "title": "Resolved",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "resolved"
+    ],
+    "title": "ApprovalRespondResult",
+    "type": "object"
+   },
+   "AutoContinue": {
+    "additionalProperties": false,
+    "description": "A crash-interrupted turn was scheduled to continue right after this resume.",
+    "properties": {
+     "attempt": {
+      "title": "Attempt",
+      "type": "integer"
+     },
+     "interrupted_at": {
+      "title": "Interrupted At",
+      "type": "number"
+     }
+    },
+    "required": [
+     "attempt",
+     "interrupted_at"
+    ],
+    "title": "AutoContinue",
+    "type": "object"
+   },
+   "CatalogAppState": {
+    "description": "The desktop app a catalog plugin drives, from its ``hermes_platform`` declaration.",
+    "enum": [
+     "present",
+     "missing_app",
+     "app_not_running",
+     "unknown"
+    ],
+    "title": "CatalogAppState",
+    "type": "string"
+   },
+   "CatalogApproved": {
+    "additionalProperties": false,
+    "description": "The non-secret Advanced choices the user approved on a catalog row; a Try again after the\noperation settled repeats them.",
+    "properties": {
+     "force": {
+      "title": "Force",
+      "type": "boolean"
+     },
+     "enable": {
+      "title": "Enable",
+      "type": "boolean"
+     },
+     "ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Ref"
+     }
+    },
+    "required": [
+     "force",
+     "enable"
+    ],
+    "title": "CatalogApproved",
+    "type": "object"
+   },
+   "CatalogScan": {
+    "additionalProperties": false,
+    "description": "The catalog's security scan of the pinned commit; read-only on the card.",
+    "properties": {
+     "status": {
+      "$ref": "#/components/schemas/CatalogScanStatus"
+     },
+     "summary": {
+      "title": "Summary",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "summary"
+    ],
+    "title": "CatalogScan",
+    "type": "object"
+   },
+   "CatalogScanStatus": {
+    "enum": [
+     "passed",
+     "warnings",
+     "failed"
+    ],
+    "title": "CatalogScanStatus",
+    "type": "string"
+   },
+   "CatalogServerError": {
+    "additionalProperties": false,
+    "description": "An MCP server an installed plugin brought that did not connect, with the raw reason.",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "error": {
+      "title": "Error",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "error"
+    ],
+    "title": "CatalogServerError",
+    "type": "object"
+   },
+   "CatalogTier": {
+    "enum": [
+     "official",
+     "verified",
+     "community"
+    ],
+    "title": "CatalogTier",
+    "type": "string"
+   },
+   "ConnectionDisplay": {
+    "additionalProperties": false,
+    "description": "``manage_connections`` action ``display``: the directory card, with these slugs pinned as Suggested.",
+    "properties": {
+     "suggested": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Suggested",
+      "type": "array"
+     }
+    },
+    "required": [
+     "suggested"
+    ],
+    "title": "ConnectionDisplay",
+    "type": "object"
+   },
+   "ConnectionOperationTarget": {
+    "additionalProperties": false,
+    "description": "``Target.snapshot``: the link minted up front rides here, never in the model result. ``extra``\nkeys a leg records (``tools``, ``hint``) are typed here as they appear.",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/ConnectionTargetKind"
+     },
+     "action": {
+      "$ref": "#/components/schemas/ConnectionTargetAction"
+     },
+     "state": {
+      "$ref": "#/components/schemas/ConnectionTargetState"
+     },
+     "resolved": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Resolved"
+     },
+     "detail": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Detail"
+     },
+     "instructions": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Instructions"
+     },
+     "discovery_error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Discovery Error"
+     },
+     "connect_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Connect Url"
+     },
+     "connection_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Connection Id"
+     },
+     "alias": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Alias"
+     },
+     "attempt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Attempt"
+     },
+     "required_env": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/ConnectionTargetEnvField"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Required Env"
+     },
+     "launch": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ConnectionTargetLaunch"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tools": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Tools"
+     },
+     "hint": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Hint"
+     },
+     "display": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Display"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Description"
+     },
+     "tier": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CatalogTier"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "platforms": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Platforms"
+     },
+     "repo": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Repo"
+     },
+     "sha": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Sha"
+     },
+     "subdir": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Subdir"
+     },
+     "scan": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CatalogScan"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "requires_hermes": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Requires Hermes"
+     },
+     "has_desktop_half": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Has Desktop Half"
+     },
+     "target_profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Target Profile"
+     },
+     "app_state": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CatalogAppState"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "skill": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Skill"
+     },
+     "phase": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/InstallPhase"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "approved": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CatalogApproved"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Enabled"
+     },
+     "missing_env": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Missing Env"
+     },
+     "server_errors": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/CatalogServerError"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Server Errors"
+     },
+     "already_installed": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Already Installed"
+     },
+     "upstream_repo": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Upstream Repo"
+     }
+    },
+    "required": [
+     "name",
+     "kind",
+     "action",
+     "state"
+    ],
+    "title": "ConnectionOperationTarget",
+    "type": "object"
+   },
+   "ConnectionRequestPayload": {
+    "additionalProperties": false,
+    "description": "``ConnectionOperation.request_payload``: opens the card; also the ``pending_connection`` resume\nsnapshot so a client that missed the event restores the card with the server's deadline.",
+    "properties": {
+     "op_id": {
+      "title": "Op Id",
+      "type": "string"
+     },
+     "seq": {
+      "title": "Seq",
+      "type": "integer"
+     },
+     "deadline_at": {
+      "title": "Deadline At",
+      "type": "number"
+     },
+     "timeout_seconds": {
+      "title": "Timeout Seconds",
+      "type": "number"
+     },
+     "targets": {
+      "items": {
+       "$ref": "#/components/schemas/ConnectionOperationTarget"
+      },
+      "title": "Targets",
+      "type": "array"
+     },
+     "tool_call_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Tool Call Id"
+     },
+     "display": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ConnectionDisplay"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "op_id",
+     "seq",
+     "deadline_at",
+     "timeout_seconds",
+     "targets"
+    ],
+    "title": "ConnectionRequestPayload",
+    "type": "object"
+   },
+   "ConnectionTargetAction": {
+    "enum": [
+     "authorize",
+     "connect",
+     "enable",
+     "install",
+     "reconnect"
+    ],
+    "title": "ConnectionTargetAction",
+    "type": "string"
+   },
+   "ConnectionTargetEnvField": {
+    "additionalProperties": false,
+    "description": "One credential an MCP install still needs; the card renders a field per entry and sends the\nvalues back with the approval.",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "required": {
+      "title": "Required",
+      "type": "boolean"
+     },
+     "secret": {
+      "title": "Secret",
+      "type": "boolean"
+     },
+     "default": {
+      "type": "string",
+      "title": "Default"
+     },
+     "prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Prompt"
+     }
+    },
+    "required": [
+     "name",
+     "required",
+     "secret",
+     "default"
+    ],
+    "title": "ConnectionTargetEnvField",
+    "type": "object"
+   },
+   "ConnectionTargetKind": {
+    "enum": [
+     "connector",
+     "mcp",
+     "plugin",
+     "skill"
+    ],
+    "title": "ConnectionTargetKind",
+    "type": "string"
+   },
+   "ConnectionTargetLaunch": {
+    "additionalProperties": false,
+    "description": "What an MCP row will run (``stdio`` command line) or contact (``remote`` URL); scrubbed\ndisplay text, never env values or headers.",
+    "properties": {
+     "kind": {
+      "$ref": "#/components/schemas/ConnectionTargetLaunchKind"
+     },
+     "target": {
+      "title": "Target",
+      "type": "string"
+     },
+     "env": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Env"
+     },
+     "cwd": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Cwd"
+     }
+    },
+    "required": [
+     "kind",
+     "target"
+    ],
+    "title": "ConnectionTargetLaunch",
+    "type": "object"
+   },
+   "ConnectionTargetLaunchKind": {
+    "enum": [
+     "remote",
+     "stdio"
+    ],
+    "title": "ConnectionTargetLaunchKind",
+    "type": "string"
+   },
+   "ConnectionTargetState": {
+    "description": "``tools/connectors/contract.py::TargetState``.",
+    "enum": [
+     "pending",
+     "initiated",
+     "connected",
+     "skipped",
+     "failed",
+     "expired",
+     "not_connected"
+    ],
+    "title": "ConnectionTargetState",
+    "type": "string"
+   },
+   "InflightTurn": {
+    "additionalProperties": false,
+    "description": "``session_auto_continue._inflight_snapshot``: the live (or retained failed) turn a reconnecting\nclient rebuilds its bubbles from.",
+    "properties": {
+     "assistant": {
+      "default": "",
+      "title": "Assistant",
+      "type": "string"
+     },
+     "streaming": {
+      "default": false,
+      "title": "Streaming",
+      "type": "boolean"
+     },
+     "user": {
+      "default": "",
+      "title": "User",
+      "type": "string"
+     },
+     "display_kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Display Kind"
+     },
+     "display_metadata": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Display Metadata"
+     },
+     "corrections": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Corrections"
+     },
+     "correction_offsets": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Correction Offsets"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Error"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Status"
+     },
+     "recoverable": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Recoverable"
+     },
+     "error_surface": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Error Surface"
+     }
+    },
+    "title": "InflightTurn",
+    "type": "object"
+   },
+   "InstallPhase": {
+    "description": "The slow steps of an install, as ids; the desktop catalog card words them in its own language.",
+    "enum": [
+     "downloading",
+     "python_packages",
+     "loading_tools"
+    ],
+    "title": "InstallPhase",
+    "type": "string"
+   },
+   "InterruptStatus": {
+    "enum": [
+     "interrupted",
+     "not_interrupted"
+    ],
+    "title": "InterruptStatus",
+    "type": "string"
+   },
+   "LiveSessionStatus": {
+    "enum": [
+     "idle",
+     "starting",
+     "waiting",
+     "working",
+     "streaming",
+     "resuming"
+    ],
+    "title": "LiveSessionStatus",
+    "type": "string"
+   },
+   "McpServerStatus": {
+    "additionalProperties": true,
+    "properties": {
+     "name": {
+      "default": "",
+      "title": "Name",
+      "type": "string"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Status"
+     },
+     "tool_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Tool Count"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Error"
+     }
+    },
+    "title": "McpServerStatus",
+    "type": "object"
+   },
+   "OpenRequestEntry": {
+    "additionalProperties": false,
+    "description": "One unanswered server\u2192client request (``server_requests.Request.snapshot``); the reconnecting\nclient re-delivers it to its request handlers.",
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "method": {
+      "title": "Method",
+      "type": "string"
+     },
+     "params": {
+      "additionalProperties": true,
+      "title": "Params",
+      "type": "object"
+     }
+    },
+    "required": [
+     "id",
+     "method",
+     "params"
+    ],
+    "title": "OpenRequestEntry",
+    "type": "object"
+   },
+   "PendingApproval": {
+    "additionalProperties": true,
+    "description": "One unresolved ``tools/approval.py`` gateway queue entry as ``server._approval_request_payload``\nrenders it (command redacted; ``choices`` precomputed). The key set is owned by the approval tool.",
+    "properties": {
+     "request_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Request Id"
+     },
+     "command": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Command"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Description"
+     },
+     "pattern_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Pattern Key"
+     },
+     "pattern_keys": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Pattern Keys"
+     },
+     "allow_permanent": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Allow Permanent"
+     },
+     "allow_session": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Allow Session"
+     },
+     "smart_denied": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Smart Denied"
+     },
+     "choices": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Choices"
+     },
+     "tool_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Tool Name"
+     }
+    },
+    "title": "PendingApproval",
+    "type": "object"
+   },
+   "PlanGauge": {
+    "additionalProperties": false,
+    "description": "``gateway/session_usage.py::plan_gauge``: a window plan's allowance for the status bar.",
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "used_bp": {
+      "title": "Used Bp",
+      "type": "integer"
+     },
+     "resets_at_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Resets At Ms"
+     }
+    },
+    "required": [
+     "id",
+     "label",
+     "used_bp"
+    ],
+    "title": "PlanGauge",
+    "type": "object"
+   },
+   "ProjectRef": {
+    "additionalProperties": false,
+    "description": "``tui_gateway/server.py::_project_info_for_cwd``.",
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "slug": {
+      "title": "Slug",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "primary_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Primary Path"
+     }
+    },
+    "required": [
+     "id",
+     "slug",
+     "name"
+    ],
+    "title": "ProjectRef",
+    "type": "object"
+   },
+   "PromptSubmitResult": {
+    "additionalProperties": false,
+    "description": "``status`` is absent only on the typed-stop-phrase reply (``voice_stopped``). After a\ntruncation the survivor row ids let the client rebind its cached ``rowId``s (``None`` map\nentries: drop the cached id). ``turn_isolation`` marks a compute-host dispatch.",
+    "properties": {
+     "status": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PromptSubmitStatus"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "voice_stopped": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Voice Stopped"
+     },
+     "user_row_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "User Row Id"
+     },
+     "survivor_user_row_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "anyOf": [
+          {
+           "type": "integer"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Survivor User Row Ids"
+     },
+     "survivor_row_id_map": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "type": "integer"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Survivor Row Id Map"
+     },
+     "turn_isolation": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Turn Isolation"
+     },
+     "admission_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Admission Id"
+     },
+     "forwarded": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Forwarded"
+     }
+    },
+    "title": "PromptSubmitResult",
+    "type": "object"
+   },
+   "PromptSubmitStatus": {
+    "enum": [
+     "streaming",
+     "queued",
+     "steered",
+     "redirected"
+    ],
+    "title": "PromptSubmitStatus",
+    "type": "string"
+   },
+   "QueuedPrompt": {
+    "additionalProperties": false,
+    "properties": {
+     "user": {
+      "title": "User",
+      "type": "string"
+     }
+    },
+    "required": [
+     "user"
+    ],
+    "title": "QueuedPrompt",
+    "type": "object"
+   },
+   "SessionActiveItem": {
+    "additionalProperties": false,
+    "description": "``server._session_live_item``.",
+    "properties": {
+     "current": {
+      "title": "Current",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "last_active": {
+      "title": "Last Active",
+      "type": "number"
+     },
+     "message_count": {
+      "title": "Message Count",
+      "type": "integer"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "preview": {
+      "title": "Preview",
+      "type": "string"
+     },
+     "session_key": {
+      "title": "Session Key",
+      "type": "string"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Source"
+     },
+     "started_at": {
+      "title": "Started At",
+      "type": "number"
+     },
+     "status": {
+      "$ref": "#/components/schemas/LiveSessionStatus"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "current",
+     "id",
+     "last_active",
+     "message_count",
+     "model",
+     "preview",
+     "session_key",
+     "started_at",
+     "status",
+     "title"
+    ],
+    "title": "SessionActiveItem",
+    "type": "object"
+   },
+   "SessionActiveListResult": {
+    "additionalProperties": false,
+    "properties": {
+     "sessions": {
+      "items": {
+       "$ref": "#/components/schemas/SessionActiveItem"
+      },
+      "title": "Sessions",
+      "type": "array"
+     }
+    },
+    "required": [
+     "sessions"
+    ],
+    "title": "SessionActiveListResult",
+    "type": "object"
+   },
+   "SessionHistoryResult": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "messages": {
+      "items": {
+       "$ref": "#/components/schemas/TranscriptMessage"
+      },
+      "title": "Messages",
+      "type": "array"
+     }
+    },
+    "required": [
+     "count",
+     "messages"
+    ],
+    "title": "SessionHistoryResult",
+    "type": "object"
+   },
+   "SessionInterruptResult": {
+    "additionalProperties": false,
+    "properties": {
+     "status": {
+      "$ref": "#/components/schemas/InterruptStatus"
+     },
+     "interrupted": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Interrupted"
+     },
+     "turn_isolation": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Turn Isolation"
+     }
+    },
+    "required": [
+     "status"
+    ],
+    "title": "SessionInterruptResult",
+    "type": "object"
+   },
+   "SessionListResult": {
+    "additionalProperties": false,
+    "properties": {
+     "sessions": {
+      "items": {
+       "$ref": "#/components/schemas/SessionListRow"
+      },
+      "title": "Sessions",
+      "type": "array"
+     }
+    },
+    "required": [
+     "sessions"
+    ],
+    "title": "SessionListResult",
+    "type": "object"
+   },
+   "SessionListRow": {
+    "additionalProperties": false,
+    "description": "``methods_session._session_row_summary``; ``resolved_id`` only on a title lookup that followed a\ncompression lineage to its tip.",
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "resolved_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Resolved Id"
+     },
+     "title": {
+      "default": "",
+      "title": "Title",
+      "type": "string"
+     },
+     "preview": {
+      "default": "",
+      "title": "Preview",
+      "type": "string"
+     },
+     "started_at": {
+      "default": 0,
+      "title": "Started At",
+      "type": "number"
+     },
+     "message_count": {
+      "default": 0,
+      "title": "Message Count",
+      "type": "integer"
+     },
+     "live_message_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Live Message Count"
+     },
+     "source": {
+      "default": "",
+      "title": "Source",
+      "type": "string"
+     },
+     "_lineage_root_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Lineage Root Id"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "title": "SessionListRow",
+    "type": "object"
+   },
+   "SessionLiveInfo": {
+    "additionalProperties": true,
+    "description": "``tui_gateway/server.py::_session_info`` \u2014 the ``session.info`` event and the ``info`` field of\n``session.create`` / ``session.resume`` / ``session.activate`` results.",
+    "properties": {
+     "model": {
+      "default": "",
+      "title": "Model",
+      "type": "string"
+     },
+     "provider": {
+      "default": "",
+      "title": "Provider",
+      "type": "string"
+     },
+     "reasoning_effort": {
+      "default": "",
+      "title": "Reasoning Effort",
+      "type": "string"
+     },
+     "reasoning_effort_wire": {
+      "default": "",
+      "title": "Reasoning Effort Wire",
+      "type": "string"
+     },
+     "service_tier": {
+      "default": "",
+      "title": "Service Tier",
+      "type": "string"
+     },
+     "fast": {
+      "default": false,
+      "title": "Fast",
+      "type": "boolean"
+     },
+     "yolo": {
+      "default": false,
+      "title": "Yolo",
+      "type": "boolean"
+     },
+     "approval_mode": {
+      "default": "manual",
+      "title": "Approval Mode",
+      "type": "string"
+     },
+     "tools": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "title": "Tools",
+      "type": "object"
+     },
+     "skills": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "title": "Skills",
+      "type": "object"
+     },
+     "cwd": {
+      "default": "",
+      "title": "Cwd",
+      "type": "string"
+     },
+     "branch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Branch"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ProjectRef"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "terminal_backend": {
+      "default": "",
+      "title": "Terminal Backend",
+      "type": "string"
+     },
+     "personality": {
+      "default": "",
+      "title": "Personality",
+      "type": "string"
+     },
+     "running": {
+      "default": false,
+      "title": "Running",
+      "type": "boolean"
+     },
+     "turn_started_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Turn Started At"
+     },
+     "title": {
+      "default": "",
+      "title": "Title",
+      "type": "string"
+     },
+     "stored_session_id": {
+      "default": "",
+      "title": "Stored Session Id",
+      "type": "string"
+     },
+     "desktop_contract": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Desktop Contract"
+     },
+     "version": {
+      "default": "",
+      "title": "Version",
+      "type": "string"
+     },
+     "release_date": {
+      "default": "",
+      "title": "Release Date",
+      "type": "string"
+     },
+     "update_behind": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Update Behind"
+     },
+     "update_command": {
+      "default": "",
+      "title": "Update Command",
+      "type": "string"
+     },
+     "usage": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Usage"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "profile_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Profile Name"
+     },
+     "mcp_servers": {
+      "items": {
+       "$ref": "#/components/schemas/McpServerStatus"
+      },
+      "title": "Mcp Servers",
+      "type": "array"
+     },
+     "system_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "System Prompt"
+     },
+     "credential_warning": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Credential Warning"
+     },
+     "lazy": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Lazy"
+     }
+    },
+    "title": "SessionLiveInfo",
+    "type": "object"
+   },
+   "SessionResumeResult": {
+    "additionalProperties": false,
+    "properties": {
+     "session_id": {
+      "title": "Session Id",
+      "type": "string"
+     },
+     "message_count": {
+      "title": "Message Count",
+      "type": "integer"
+     },
+     "messages": {
+      "items": {
+       "$ref": "#/components/schemas/TranscriptMessage"
+      },
+      "title": "Messages",
+      "type": "array"
+     },
+     "info": {
+      "$ref": "#/components/schemas/SessionLiveInfo"
+     },
+     "stored_session_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Stored Session Id"
+     },
+     "resumed": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Resumed"
+     },
+     "session_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Session Key"
+     },
+     "messages_omitted": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Messages Omitted"
+     },
+     "hydrating": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Hydrating"
+     },
+     "running": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Running"
+     },
+     "turn_started_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Turn Started At"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Started At"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Status"
+     },
+     "inflight": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/InflightTurn"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "queued": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/QueuedPrompt"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "pending_approval": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PendingApproval"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "open_requests": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/OpenRequestEntry"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Open Requests"
+     },
+     "pending_connection": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ConnectionRequestPayload"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "todo_state": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TodoState"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "auto_continue": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AutoContinue"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "session_id",
+     "message_count",
+     "messages",
+     "info"
+    ],
+    "title": "SessionResumeResult",
+    "type": "object"
+   },
+   "TodoState": {
+    "additionalProperties": false,
+    "description": "``tool_progress._normalize_todo_state``: the authoritative todo snapshot.",
+    "properties": {
+     "todos": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Todos",
+      "type": "array"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "todos",
+     "revision"
+    ],
+    "title": "TodoState",
+    "type": "object"
+   },
+   "ToolLabel": {
+    "additionalProperties": false,
+    "description": "``tools.tool_labels.ToolLabel`` \u2014 what one call executed through the tool_search bridge is,\nin words. Clients render ``text`` (or ``app``/``action`` in their own columns) and never parse\nthe tool name themselves.",
+    "properties": {
+     "kind": {
+      "$ref": "#/components/schemas/ToolLabelKind"
+     },
+     "app": {
+      "title": "App",
+      "type": "string"
+     },
+     "action": {
+      "title": "Action",
+      "type": "string"
+     },
+     "emoji": {
+      "title": "Emoji",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "preview": {
+      "default": "",
+      "title": "Preview",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "app",
+     "action",
+     "emoji",
+     "text",
+     "name"
+    ],
+    "title": "ToolLabel",
+    "type": "object"
+   },
+   "ToolLabelKind": {
+    "description": "Which surface one inner call of a bridged ``tool_call`` runs on.",
+    "enum": [
+     "connector",
+     "mcp",
+     "tool"
+    ],
+    "title": "ToolLabelKind",
+    "type": "string"
+   },
+   "TranscriptMessage": {
+    "additionalProperties": true,
+    "description": "One transcript row as the gateway PROJECTS it for renderers (``session_history._project_history``):\n``text``, display-only ``timestamp`` / ``display_kind`` / ``display_metadata``, the durable ``row_id``\nrewind targets, and for tool rows raw ``content``, ``tool_call_id``, ``name``, ``context`` and ``args``.\nAssistant detail sidecars (``reasoning``, \u2026) ride as extra keys.",
+    "properties": {
+     "role": {
+      "title": "Role",
+      "type": "string"
+     },
+     "text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Text"
+     },
+     "content": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Content"
+     },
+     "tool_call_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Tool Call Id"
+     },
+     "timestamp": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Timestamp"
+     },
+     "row_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Row Id"
+     },
+     "display_kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Display Kind"
+     },
+     "display_metadata": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Display Metadata"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Name"
+     },
+     "context": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Context"
+     },
+     "args": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Args"
+     },
+     "labels": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/ToolLabel"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Labels"
+     },
+     "reasoning": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Reasoning"
+     }
+    },
+    "required": [
+     "role"
+    ],
+    "title": "TranscriptMessage",
+    "type": "object"
+   },
+   "Usage": {
+    "additionalProperties": true,
+    "description": "``tui_gateway/server.py::_get_usage`` + ``agent/context_breakdown.py::context_usage_fields``.",
+    "properties": {
+     "model": {
+      "default": "",
+      "title": "Model",
+      "type": "string"
+     },
+     "input": {
+      "default": 0,
+      "title": "Input",
+      "type": "integer"
+     },
+     "output": {
+      "default": 0,
+      "title": "Output",
+      "type": "integer"
+     },
+     "reasoning": {
+      "default": 0,
+      "title": "Reasoning",
+      "type": "integer"
+     },
+     "prompt": {
+      "default": 0,
+      "title": "Prompt",
+      "type": "integer"
+     },
+     "completion": {
+      "default": 0,
+      "title": "Completion",
+      "type": "integer"
+     },
+     "total": {
+      "default": 0,
+      "title": "Total",
+      "type": "integer"
+     },
+     "calls": {
+      "default": 0,
+      "title": "Calls",
+      "type": "integer"
+     },
+     "compressions": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Compressions"
+     },
+     "context_used": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Context Used"
+     },
+     "context_max": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Context Max"
+     },
+     "context_percent": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Context Percent"
+     },
+     "context_source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Context Source"
+     },
+     "context_estimated": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Context Estimated"
+     },
+     "cache_hit_pct": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Cache Hit Pct"
+     },
+     "cache_read": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Cache Read"
+     },
+     "cache_write": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Cache Write"
+     },
+     "avg_latency_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Avg Latency S"
+     },
+     "avg_tps": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Avg Tps"
+     },
+     "active_subagents": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Active Subagents"
+     },
+     "dev_credits_spent_micros": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Dev Credits Spent Micros"
+     },
+     "cost_usd": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Cost Usd"
+     },
+     "cost_status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Cost Status"
+     },
+     "plan_gauge": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PlanGauge"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "title": "Usage",
+    "type": "object"
+   }
+  }
+ }
+}

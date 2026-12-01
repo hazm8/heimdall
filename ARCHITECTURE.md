@@ -39,9 +39,11 @@ two adapters. See [ADR-0002](docs/adr/0002-few-deep-modules.md).
 ### Adapters and the contract
 
 `:link` holds one interface and the adapters behind it. `FakeGateway` serves the
-v0.1 mock data; a Bifrost adapter will speak `hermes-gateway-v1` over the PC proxy.
-Both must pass `HermesGatewayContract` in `link/src/test`, so a change that only
-one adapter supports fails the build instead of surfacing as a UI bug.
+v0.1 mock data; `BifrostConnection` speaks `hermes-gateway-v1` over the WebSocket
+Bifrost serves, with its wire models generated from the pinned contract in
+`link/protocol`. Both must pass `HermesGatewayContract` in `link/src/test`, so a
+change that only one adapter supports fails the build instead of surfacing as a UI
+bug.
 
 ### Planned (not yet created)
 
