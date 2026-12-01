@@ -1,0 +1,246 @@
+package io.github.hazm8.heimdall.ui
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.hazm8.heimdall.core.Screen
+import io.github.hazm8.heimdall.core.Session
+import io.github.hazm8.heimdall.core.SessionStatus
+
+/**
+ * The top screen: Dashboard or Focus Mode, a full replacement for the Selection.
+ * See GLOSSARY.md:Dashboard, GLOSSARY.md:Focus Mode.
+ */
+@Composable
+fun TopScreen(
+    state: HeimdallAppState,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxSize().background(HeimdallTokens.Ground)) {
+        TopBar(state)
+        if (state.screen == Screen.Dashboard) {
+            Dashboard(state, Modifier.fillMaxHeight())
+        } else {
+            FocusMode(state, Modifier.fillMaxHeight())
+        }
+    }
+}
+
+@Composable
+private fun TopBar(state: HeimdallAppState) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(
+                    HeimdallTokens.Card,
+                ).padding(horizontal = HeimdallSpacing.Lg, vertical = HeimdallSpacing.Sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(HeimdallSpacing.Sm),
+    ) {
+        BarLabel("HEIMDALL", HeimdallTokens.Gold)
+        BarLabel("Bifrost · hightower", HeimdallTokens.Mist)
+        BarLabel("Operator", HeimdallTokens.Mist)
+        Spacer(Modifier.weight(1f))
+        BarLabel("${state.attentionCount} need Attention", HeimdallTokens.Waiting)
+    }
+}
+
+/** The Dashboard: Session Panels grouped by Project, Subagents indented under parents. */
+@Composable
+private fun Dashboard(
+    state: HeimdallAppState,
+    modifier: Modifier = Modifier,
+) {
+    val rows = state.dashboardSessions()
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.selectionId) {
+        val index = rows.indexOfFirst { it.id == state.selectionId }
+        if (index >= 0) listState.animateScrollToItem(index)
+    }
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxWidth().padding(horizontal = HeimdallSpacing.Lg),
+        verticalArrangement = Arrangement.spacedBy(HeimdallSpacing.Sm),
+    ) {
+        itemsIndexed(rows, key = { _, session -> session.id }) { index, session ->
+            val previous = rows.getOrNull(index - 1)
+            if (previous == null || previous.project != session.project) {
+                ProjectHeader(session.project ?: "No Project")
+            }
+            SessionPanel(
+                session = session,
+                selected = session.id == state.selectionId,
+                indented = session.parentId != null,
+                onSelect = { state.select(session.id) },
+                onOpen = {
+                    state.select(session.id)
+                    state.openFocus()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProjectHeader(project: String) {
+    Text(
+        text = project.uppercase(),
+        style = HeimdallTokens.Label,
+        color = HeimdallTokens.Mist,
+        modifier = Modifier.padding(top = HeimdallSpacing.Md),
+    )
+}
+
+/** One Session Panel: name, Attention, status colour and label, latest output. */
+@Composable
+private fun SessionPanel(
+    session: Session,
+    selected: Boolean,
+    indented: Boolean,
+    onSelect: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    val statusColor = HeimdallTokens.statusColor(session.status)
+    Row(
+        modifier =
+            Modifier
+                .padding(start = if (indented) HeimdallSpacing.Xl else 0.dp)
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .background(HeimdallTokens.Card, RoundedCornerShape(8.dp))
+                .border(
+                    width = 2.dp,
+                    color = if (selected) HeimdallTokens.Glint else Color.Transparent,
+                    shape = RoundedCornerShape(8.dp),
+                ).pointerInput(session.id) {
+                    detectTapGestures(
+                        onTap = { onSelect() },
+                        onDoubleTap = { onOpen() },
+                    )
+                },
+    ) {
+        Box(Modifier.width(4.dp).fillMaxHeight().background(statusColor))
+        PanelBody(session)
+    }
+}
+
+@Composable
+private fun PanelBody(session: Session) {
+    Column(Modifier.padding(HeimdallSpacing.Md).fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HeimdallSpacing.Sm),
+        ) {
+            Text(
+                text = session.title,
+                style = HeimdallTokens.Title,
+                color = HeimdallTokens.Pearl,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (session.demandsAttention) AttentionTag()
+            Spacer(Modifier.weight(1f))
+            StatusLabel(session.status)
+        }
+        Text(
+            text = session.preview.orEmpty(),
+            style = HeimdallTokens.Mono,
+            color = HeimdallTokens.Mist,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun AttentionTag() {
+    Text(
+        text = "ATTENTION",
+        style = HeimdallTokens.MonoSmall,
+        color = Color.Black,
+        modifier =
+            Modifier
+                .background(HeimdallTokens.Waiting, RoundedCornerShape(4.dp))
+                .padding(horizontal = HeimdallSpacing.Xs, vertical = 2.dp),
+    )
+}
+
+/** Status dot and label; the Working dot pulses, everything else is still. */
+@Composable
+fun StatusLabel(status: SessionStatus) {
+    val color = HeimdallTokens.statusColor(status)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(HeimdallSpacing.Xs),
+    ) {
+        StatusDot(color, pulsing = status == SessionStatus.Working)
+        Text(text = status.name, style = HeimdallTokens.Label, color = color)
+    }
+}
+
+@Composable
+private fun StatusDot(
+    color: Color,
+    pulsing: Boolean,
+) {
+    val alpha = if (pulsing) pulseAlpha() else 1f
+    Box(
+        Modifier
+            .width(8.dp)
+            .height(8.dp)
+            .alpha(alpha)
+            .background(color, RoundedCornerShape(4.dp)),
+    )
+}
+
+/** The Working dot's slow symmetric breathe (Gjallarhorn pulse, v0.1 simplest form). */
+@Composable
+fun pulseAlpha(): Float =
+    rememberInfiniteTransition(label = "pulse")
+        .animateFloat(
+            initialValue = 1f,
+            targetValue = 0.25f,
+            animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
+            label = "pulseAlpha",
+        ).value
+
+@Composable
+private fun BarLabel(
+    text: String,
+    color: Color,
+) {
+    Text(text = text, style = HeimdallTokens.Label, color = color, maxLines = 1)
+}

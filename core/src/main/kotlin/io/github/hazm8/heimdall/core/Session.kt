@@ -29,6 +29,8 @@ data class Session(
     val parentId: String? = null,
     /** Optional pending approval ID. Hermes may queue several; we show the oldest. */
     val approvalId: String? = null,
+    /** The Project this Session belongs to, as Hermes reports it. Null until Hermes says. */
+    val project: String? = null,
     /** Computed: whether this Session deserves the user's eyes. */
     val demandsAttention: Boolean,
 ) {

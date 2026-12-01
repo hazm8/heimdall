@@ -11,9 +11,6 @@ import io.github.hazm8.heimdall.core.SessionStatus
  * same fake transcripts, and changes are delivered to subscribers on the calling
  * thread. There is no polling and no clock to wait on, so UI and tests see the
  * effect of a call as soon as it returns.
- *
- * shortcut: transcripts are one canned agent message per Session; real Transcripts
- * arrive over Bifrost.
  */
 class FakeGateway(
     private val now: () -> Long = System::currentTimeMillis,
@@ -26,27 +23,24 @@ class FakeGateway(
     init {
         repeat(seedSize) { index ->
             val id = sessionId(index)
+            val seed = SEEDS[index % SEEDS.size]
             val status = SEED_STATUSES[index % SEED_STATUSES.size]
+            val title = if (index == 0) seed.title else "${seed.title} $index"
+            val approvalId = if (status == SessionStatus.Waiting) "approval-$index" else null
             val session =
                 Session(
                     id = id,
-                    title = if (index == 0) "Plan Heimdall project groundwork" else "Session $index",
+                    title = title,
                     status = status,
-                    preview = "Mock output for session $index",
+                    preview = seed.preview,
                     lastActiveAt = now() - index * ACTIVITY_STEP_MS,
-                    approvalId = if (status == SessionStatus.Waiting) "approval-$index" else null,
+                    parentId = seed.parentIndex?.let(::sessionId),
+                    approvalId = approvalId,
+                    project = seed.project,
                     demandsAttention = status.demandsAttention,
                 )
             sessions[id] = session
-            transcripts[id] =
-                listOf(
-                    AgentMessage(
-                        id = "msg-$index-0",
-                        role = AgentMessage.AgentRole.Agent,
-                        content = "Hello, I'm session $index",
-                        timestamp = now() - index * ACTIVITY_STEP_MS,
-                    ),
-                )
+            transcripts[id] = seed.transcript(now() - index * ACTIVITY_STEP_MS)
         }
     }
 
@@ -116,8 +110,50 @@ class FakeGateway(
 
     private fun sessionId(index: Int): String = "fake-$index"
 
+    /** One canned seed: a Project, a title, a preview and the Transcript to replay. */
+    private class Seed(
+        val project: String,
+        val title: String,
+        val preview: String,
+        val parentIndex: Int? = null,
+    ) {
+        fun transcript(at: Long): List<AgentMessage> =
+            listOf(
+                AgentMessage(
+                    id = "msg-$at-u",
+                    role = AgentMessage.AgentRole.User,
+                    content = "$title: get the next step moving",
+                    timestamp = at,
+                ),
+                AgentMessage(
+                    id = "msg-$at-a",
+                    role = AgentMessage.AgentRole.Agent,
+                    content = "Reading the project files and planning the change…",
+                    timestamp = at + 1,
+                ),
+                AgentMessage(
+                    id = "msg-$at-t",
+                    role = AgentMessage.AgentRole.Tool,
+                    content = "read_file src/main.py",
+                    timestamp = at + 2,
+                ),
+                AgentMessage(
+                    id = "msg-$at-t2",
+                    role = AgentMessage.AgentRole.Tool,
+                    content = "patch src/main.py (+18 −2)",
+                    timestamp = at + 3,
+                ),
+                AgentMessage(
+                    id = "msg-$at-o",
+                    role = AgentMessage.AgentRole.Agent,
+                    content = preview,
+                    timestamp = at + 4,
+                ),
+            )
+    }
+
     private companion object {
-        /** Five sessions per status, so every status is visible on the Dashboard. */
+        /** Ten sessions per seed cycle, so every status is visible on the Dashboard. */
         const val SEED_SESSIONS = 10
 
         /** Spacing between seeded activity timestamps. */
@@ -130,6 +166,25 @@ class FakeGateway(
                 SessionStatus.Waiting,
                 SessionStatus.Done,
                 SessionStatus.Error,
+            )
+
+        /**
+         * The Dashboard's cast: three Projects with parents and Subagents, in mockup
+         * order. Statuses cycle over [SEED_STATUSES], so a seed's status depends on
+         * which slot it lands in.
+         */
+        val SEEDS =
+            listOf(
+                Seed("Bambi", "Companion voice pipeline", "\$ pytest tests/test_blend.py … 14 passed"),
+                Seed(
+                    "Bambi",
+                    "Goonchive backend",
+                    "Approval requested: run `pip install fastapi-limiter`",
+                    parentIndex = 0,
+                ),
+                Seed("Bambi", "Android share intent", "Built app-debug.apk (4.1 MB)", parentIndex = 0),
+                Seed("Daughters of Eden", "Chapter 3 draft", "Ready for Prompt"),
+                Seed("Hades", "Service migration", "rsync: connection refused (100.91.40.62)"),
             )
     }
 }
