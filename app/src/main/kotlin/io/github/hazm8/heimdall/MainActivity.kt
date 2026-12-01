@@ -99,9 +99,10 @@ private fun onNavActionKey(
     state: HeimdallAppState,
 ): Boolean =
     when (key) {
-        Key.A, Key.DirectionCenter ->
+        // ButtonA/ButtonB are the gamepad's; A/B cover a keyboard or an emulator.
+        Key.ButtonA, Key.A, Key.DirectionCenter ->
             if (state.screen == Screen.Dashboard) true.also { state.openFocus() } else false
-        Key.B ->
+        Key.ButtonB, Key.B ->
             if (state.screen == Screen.Focus) true.also { state.back() } else false
         else -> false
     }
@@ -140,8 +141,11 @@ private class DeckPresentation(
                 setContent { ActionDeck(state) }
             }
         setContentView(view)
-        // The deck is never focusable: touch on it must not steal the D-pad.
-        window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        // The deck is never focusable: touch on it must not steal the D-pad, and
+        // touches outside it must still reach the window behind (the Azahar pattern).
+        window?.addFlags(
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+        )
         super.onCreate(savedInstanceState)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
