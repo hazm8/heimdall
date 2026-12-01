@@ -88,8 +88,13 @@ private fun onNavKeyEvent(
 ): Boolean {
     if (event.type != KeyEventType.KeyUp) return false
     return when (event.key) {
-        Key.DirectionUp -> true.also { state.moveSelection(-1) }
-        Key.DirectionDown -> true.also { state.moveSelection(1) }
+        // The D-pad moves the Selection on the Dashboard only; in Focus Mode the
+        // Transcript keeps it (and ignores it for now) so the Selection cannot
+        // silently change while the full view is up.
+        Key.DirectionUp ->
+            if (state.screen == Screen.Dashboard) true.also { state.moveSelection(-1) } else true
+        Key.DirectionDown ->
+            if (state.screen == Screen.Dashboard) true.also { state.moveSelection(1) } else true
         else -> onNavActionKey(event.key, state)
     }
 }

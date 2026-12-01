@@ -7,6 +7,7 @@ import io.github.hazm8.heimdall.core.AgentMessage
 import io.github.hazm8.heimdall.core.Screen
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
+import io.github.hazm8.heimdall.core.dashboardOrder
 import io.github.hazm8.heimdall.link.HermesGateway
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -51,21 +52,10 @@ class HeimdallAppState(
     fun selection(): Session? = sessions.firstOrNull { it.id == selectionId }
 
     /**
-     * Dashboard order: Sessions grouped by Project, each parent followed by its
-     * Subagents. Parents come in stored order; Subagents nest under them.
+     * Dashboard order: grouped by Project, each parent followed by its Subagents.
+     * See [dashboardOrder] in :core for the rule (and the header-contiguity trap).
      */
-    fun dashboardSessions(): List<Session> {
-        val byParent = sessions.groupBy { it.parentId }
-        val ordered = mutableListOf<Session>()
-        sessions.filter { it.parentId == null }.forEach { parent ->
-            ordered += parent
-            ordered += byParent[parent.id].orEmpty()
-        }
-        // A Subagent whose parent is not on the list still deserves a row.
-        val shown = ordered.map { it.id }.toSet()
-        ordered += sessions.filter { it.parentId != null && it.id !in shown }
-        return ordered
-    }
+    fun dashboardSessions(): List<Session> = sessions.dashboardOrder()
 
     fun select(id: String) {
         if (sessions.any { it.id == id }) selectionId = id
@@ -74,8 +64,8 @@ class HeimdallAppState(
     fun moveSelection(offset: Int) {
         val rows = dashboardSessions()
         val index = rows.indexOfFirst { it.id == selectionId }
-        val next = (index + offset).coerceIn(rows.indices)
         if (index == -1) return
+        val next = (index + offset).coerceIn(rows.indices)
         selectionId = rows[next].id
     }
 

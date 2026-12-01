@@ -125,7 +125,7 @@ private fun ApprovalCard(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF2A2110), RoundedCornerShape(8.dp))
+                .background(HeimdallTokens.ApprovalTint, RoundedCornerShape(8.dp))
                 .border(width = 1.dp, color = HeimdallTokens.Waiting, shape = RoundedCornerShape(8.dp))
                 .padding(HeimdallSpacing.Md),
         verticalArrangement = Arrangement.spacedBy(HeimdallSpacing.Xs),

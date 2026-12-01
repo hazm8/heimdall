@@ -25,6 +25,9 @@ class FakeGateway(
             val id = sessionId(index)
             val seed = SEEDS[index % SEEDS.size]
             val status = SEED_STATUSES[index % SEED_STATUSES.size]
+            // Each cycle of seeds is one block; a seed's parent must be inside its
+            // own block, so cycle 2's Subagents attach to cycle 2's parents.
+            val blockBase = index - (index % SEEDS.size)
             val title = if (index == 0) seed.title else "${seed.title} $index"
             val approvalId = if (status == SessionStatus.Waiting) "approval-$index" else null
             val session =
@@ -34,7 +37,7 @@ class FakeGateway(
                     status = status,
                     preview = seed.preview,
                     lastActiveAt = now() - index * ACTIVITY_STEP_MS,
-                    parentId = seed.parentIndex?.let(::sessionId),
+                    parentId = seed.parentIndex?.let { sessionId(blockBase + it) },
                     approvalId = approvalId,
                     project = seed.project,
                     demandsAttention = status.demandsAttention,

@@ -22,6 +22,9 @@ object HeimdallTokens {
     val Ground = Color(0xFF0E1013)
     val Card = Color(0xFF161A1F)
 
+    /** Tint behind the inline pending Approval: Card warmed towards Waiting. */
+    val ApprovalTint = Color(0xFF2A2110)
+
     // Accent, focus, secondary.
     val Gold = Color(0xFFF2D42E)
     val Glint = Color(0xFFE6C800)
