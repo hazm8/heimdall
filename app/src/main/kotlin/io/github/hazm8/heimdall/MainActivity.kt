@@ -5,7 +5,9 @@ import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.view.Display
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -32,6 +34,7 @@ import io.github.hazm8.heimdall.ui.TopScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlin.math.abs
 
 /**
  * Entry point. Hosts the top screen (Dashboard / Focus Mode) and shows the Action
@@ -46,7 +49,9 @@ class MainActivity : ComponentActivity() {
         state = HeimdallAppState(FakeGateway(), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
         showActionDeck(state)
         setContent {
-            BackHandler(enabled = state.screen == Screen.Focus) { state.back() }
+            // Always enabled: the system back gesture never leaves the app, it only steps
+            // back from Focus Mode. Exiting is the user's business, not a stray press.
+            BackHandler { if (state.screen == Screen.Focus) state.back() }
             TopScreen(state, Modifier.fillMaxSize())
         }
     }
@@ -56,10 +61,59 @@ class MainActivity : ComponentActivity() {
      * node holds focus on the Thor, so `Modifier.onPreviewKeyEvent` never fires there.
      * The D-pad must work without a prior touch.
      */
-    override fun onKeyUp(
+    override fun onKeyDown(
         keyCode: Int,
         event: KeyEvent,
-    ): Boolean = (this::state.isInitialized && onNavKey(keyCode, state)) || super.onKeyUp(keyCode, event)
+    ): Boolean = (this::state.isInitialized && onNavKey(keyCode, event, state)) || super.onKeyDown(keyCode, event)
+
+    /**
+     * The sticks are axes, never keys. The left stick steps the Selection, the right stick
+     * scrolls the Dashboard background; both are inert in Focus Mode, like the D-pad.
+     * Evdev ABS_Z/ABS_RZ, i.e. the right stick's X/Y, arrive as AXIS_Z/AXIS_RZ.
+     */
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (!this::state.isInitialized || event.source and InputDevice.SOURCE_JOYSTICK == 0) {
+            return super.onGenericMotionEvent(event)
+        }
+        return onStick(event, state)
+    }
+
+    /** Sticks are inert in Focus Mode, like the D-pad. */
+    private fun onStick(
+        event: MotionEvent,
+        state: HeimdallAppState,
+    ): Boolean {
+        if (state.screen == Screen.Dashboard) {
+            stepSelection(event.getAxisValue(MotionEvent.AXIS_Y), state)
+            scrollBackground(event.getAxisValue(MotionEvent.AXIS_RZ), state)
+        }
+        return true
+    }
+
+    /** One step per push: the latch re-arms when the stick returns near centre. */
+    private fun stepSelection(
+        vertical: Float,
+        state: HeimdallAppState,
+    ) {
+        val direction =
+            when {
+                vertical > STICK_THRESHOLD -> 1
+                vertical < -STICK_THRESHOLD -> -1
+                else -> 0
+            }
+        if (direction != 0 && direction != stickDirection) state.moveSelection(direction)
+        stickDirection = direction
+    }
+
+    private fun scrollBackground(
+        axis: Float,
+        state: HeimdallAppState,
+    ) {
+        state.scrollVelocity = if (abs(axis) > STICK_SCROLL_THRESHOLD) -axis * STICK_SCROLL_STEP else 0f
+    }
+
+    /** Latched so a held stick steps once, not on every axis report. */
+    private var stickDirection = 0
 
     /** The Thor's bottom screen: display id 4 on current hardware, else any second one. */
     private fun showActionDeck(state: HeimdallAppState) {
@@ -78,26 +132,39 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** D-pad moves the Selection; A opens Focus Mode; B returns to the Dashboard. */
+/** D-pad, bumpers and the left stick move the Selection; the triggers jump by Project. */
 private fun onNavKey(
     keyCode: Int,
+    event: KeyEvent,
     state: HeimdallAppState,
 ): Boolean =
     when (keyCode) {
-        KeyEvent.KEYCODE_DPAD_UP -> moveSelection(state, -1)
-        KeyEvent.KEYCODE_DPAD_DOWN -> moveSelection(state, 1)
-        else -> onActionKey(keyCode, state)
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_BUTTON_L1 -> moveSelection(state, -1)
+        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_R1 -> moveSelection(state, 1)
+        KeyEvent.KEYCODE_BUTTON_L2 -> moveProject(state, -1)
+        KeyEvent.KEYCODE_BUTTON_R2 -> moveProject(state, 1)
+        // A/B are one-shot: a held button must not repeat.
+        else -> event.repeatCount == 0 && onActionKey(keyCode, state)
     }
 
 /**
- * The D-pad moves the Selection on the Dashboard only. In Focus Mode it is consumed
- * without effect, so the Selection cannot silently change under the Transcript.
+ * The D-pad and bumpers move the Selection on the Dashboard only. In Focus Mode they are
+ * consumed without effect, so the Selection cannot silently change under the Transcript.
  */
 private fun moveSelection(
     state: HeimdallAppState,
     offset: Int,
 ): Boolean {
     if (state.screen == Screen.Dashboard) state.moveSelection(offset)
+    return true
+}
+
+/** The triggers do the same, but a whole Project at a time. Gated like [moveSelection]. */
+private fun moveProject(
+    state: HeimdallAppState,
+    offset: Int,
+): Boolean {
+    if (state.screen == Screen.Dashboard) state.moveProject(offset)
     return true
 }
 
@@ -110,16 +177,30 @@ private fun onActionKey(
             state.openFocus()
             true
         }
-        keyCode in BACK_KEYS && state.screen == Screen.Focus -> {
-            state.back()
+        // Back on the Dashboard goes nowhere: it is consumed so it never exits the app.
+        keyCode in BACK_KEYS -> {
+            if (state.screen == Screen.Focus) state.back()
             true
         }
         else -> false
     }
 
-/** ButtonA/B are the gamepad's; the letter keys cover a keyboard or an emulator. */
-private val CONFIRM_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_DPAD_CENTER)
-private val BACK_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_B)
+/**
+ * Nintendo layout, as the Thor is labelled: the right-hand face button confirms and the
+ * bottom one goes back. Android calls them BUTTON_B and BUTTON_A respectively. The letter
+ * keys cover a keyboard or an emulator, where A/B mean what they say.
+ */
+private val CONFIRM_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_DPAD_CENTER)
+private val BACK_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_B)
+
+/** Left-stick deflection that counts as a push, in the -1..1 axis range. */
+private const val STICK_THRESHOLD = 0.6f
+
+/** Right-stick deflection that starts scrolling, so a resting thumb does not creep. */
+private const val STICK_SCROLL_THRESHOLD = 0.15f
+
+/** Pixels per frame at full right-stick deflection. */
+private const val STICK_SCROLL_STEP = 24f
 
 /**
  * The Action Deck on the bottom screen. Non-focusable: the deck never takes key

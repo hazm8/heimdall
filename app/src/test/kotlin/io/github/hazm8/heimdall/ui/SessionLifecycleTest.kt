@@ -64,4 +64,28 @@ class SessionLifecycleTest {
             assertEquals(Screen.Dashboard, state.screen)
             assertEquals(waiting.id, state.selectionId)
         }
+
+    @Test
+    fun `the triggers step the Selection one Project at a time and wrap`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val state = HeimdallAppState(FakeGateway(now = { 1_000L }), this)
+            val rows = state.dashboardSessions()
+            val starts = rows.indices.filter { it == 0 || rows[it - 1].project != rows[it].project }
+            assertTrue(starts.size > 2)
+
+            state.select(rows[starts[1]].id)
+            state.moveProject(1)
+            assertEquals(rows[starts[2]].id, state.selectionId)
+
+            // Stepping back lands on the previous Project's first row, not its last.
+            state.moveProject(-1)
+            assertEquals(rows[starts[1]].id, state.selectionId)
+            state.moveProject(-1)
+            assertEquals(rows[starts[0]].id, state.selectionId)
+
+            // Past the last Project comes the first one.
+            state.select(rows[starts.last()].id)
+            state.moveProject(1)
+            assertEquals(rows[starts[0]].id, state.selectionId)
+        }
 }

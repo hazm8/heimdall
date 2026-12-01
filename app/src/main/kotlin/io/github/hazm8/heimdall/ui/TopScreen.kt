@@ -37,6 +37,10 @@ import androidx.compose.ui.unit.dp
 import io.github.hazm8.heimdall.core.Screen
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
+import kotlinx.coroutines.delay
+
+/** One 60 Hz frame, in milliseconds: how often the right stick's scroll is drained. */
+private const val FRAME_MS = 16f
 
 /**
  * The top screen: Dashboard or Focus Mode, a full replacement for the Selection.
@@ -85,9 +89,19 @@ private fun Dashboard(
 ) {
     val rows = state.dashboardSessions()
     val listState = rememberLazyListState()
+    // The Selection moves through a still list; the list only scrolls to bring it back
+    // into view. The right stick scrolls the list on its own (see scrollVelocity).
     LaunchedEffect(state.selectionId) {
         val index = rows.indexOfFirst { it.id == state.selectionId }
-        if (index >= 0) listState.animateScrollToItem(index)
+        if (index >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
+            listState.animateScrollToItem(index)
+        }
+    }
+    LaunchedEffect(state.scrollVelocity) {
+        while (state.scrollVelocity != 0f) {
+            listState.dispatchRawDelta(state.scrollVelocity * FRAME_MS)
+            delay(FRAME_MS.toLong())
+        }
     }
     LazyColumn(
         state = listState,

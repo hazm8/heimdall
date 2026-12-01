@@ -166,9 +166,11 @@ private fun ControlHints() {
         modifier = Modifier.fillMaxWidth().padding(vertical = HeimdallSpacing.Sm),
         horizontalArrangement = Arrangement.spacedBy(HeimdallSpacing.Lg),
     ) {
-        Text(text = "D-pad: move Selection", style = HeimdallTokens.Label, color = HeimdallTokens.Mist)
+        Text(text = "D-pad / left stick: move", style = HeimdallTokens.Label, color = HeimdallTokens.Mist)
+        Text(text = "Right stick: scroll", style = HeimdallTokens.Label, color = HeimdallTokens.Mist)
         Text(text = "A: open", style = HeimdallTokens.Label, color = HeimdallTokens.Mist)
         Text(text = "B: back", style = HeimdallTokens.Label, color = HeimdallTokens.Mist)
+        Text(text = "L/R: step · triggers: Project", style = HeimdallTokens.Label, color = HeimdallTokens.Mist)
     }
 }
 

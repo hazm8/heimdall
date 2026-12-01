@@ -69,6 +69,30 @@ class HeimdallAppState(
         selectionId = rows[next].id
     }
 
+    /**
+     * Jump the Selection to the first Session of the next or previous Project, wrapping at
+     * the ends. The triggers do this: one press, one Project.
+     */
+    fun moveProject(offset: Int) {
+        val rows = dashboardSessions()
+        val index = rows.indexOfFirst { it.id == selectionId }
+        if (index == -1) return
+        val starts = rows.indices.filter { it == 0 || rows[it - 1].project != rows[it].project }
+        val next =
+            if (offset > 0) {
+                starts.firstOrNull { it > index } ?: starts.first()
+            } else {
+                starts.lastOrNull { it < index } ?: starts.last()
+            }
+        selectionId = rows[next].id
+    }
+
+    /**
+     * The right stick's scroll through the Dashboard, in pixels per frame. The Activity
+     * sets it while the stick is tilted; the Dashboard drains it. Zero means centred.
+     */
+    var scrollVelocity by mutableStateOf(0f)
+
     /** Jump the Selection to the next Session demanding Attention, if any. */
     fun nextAttention() {
         val withAttention = dashboardSessions().filter { it.demandsAttention }
