@@ -2,7 +2,6 @@ package io.github.hazm8.heimdall.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -11,16 +10,21 @@ import io.github.hazm8.heimdall.core.SessionStatus
 /**
  * The Heimdall (top-screen) palette on dark surfaces, per the v0.1 grilling round
  * (GitHub #12): the light design-system surfaces are not used; the design system's
- * `HEIMDALL_VOID` is undefined, so the two dark surfaces live here. One token
- * object, one line to change later.
+ * `HEIMDALL_VOID` is undefined, so the dark surfaces live here. One token object, one
+ * line to change later.
  *
- * Fonts: IBM Plex is not bundled, so the system sans, serif and mono families stand
- * in (see the design-system pass depth note in the v0.1 map).
+ * Fonts are the design system's IBM Plex, bundled via [HeimdallFonts].
  */
 object HeimdallTokens {
-    // Surfaces: the only two dark tokens in the app.
+    // Surfaces. Ground is the page; Card is the raised Session Panel and message row.
     val Ground = Color(0xFF0E1013)
     val Card = Color(0xFF161A1F)
+
+    /** Tool activity: sunk *below* the Card, because it is the least important row. */
+    val ToolTint = Color(0xFF111417)
+
+    /** Reasoning: lifted above the Card, to read as thinking rather than speech. */
+    val ReasoningTint = Color(0xFF1C222A)
 
     /** Tint behind the inline pending Approval: Card warmed towards Waiting. */
     val ApprovalTint = Color(0xFF2A2110)
@@ -34,6 +38,9 @@ object HeimdallTokens {
     val Pearl = Color(0xFFF5F0E8)
     val Mist = Color(0xFFC8D4E0)
 
+    /** Dimmed text: tool activity, which must not compete with the conversation. */
+    val Dim = Color(0xFF7E8A96)
+
     // Session Status colours. Working and Waiting deliberately do NOT share a colour
     // (the design doc's §2.3 mapping is knowingly departed from): Working is calm
     // progress, Waiting is attention — for Heimdall that distinction is the point.
@@ -41,7 +48,9 @@ object HeimdallTokens {
     val Working = Color(0xFFA8CCE6)
     val Waiting = Color(0xFFD99900)
     val Done = Color(0xFF5FD8A8)
-    val Error = Color(0xFFB33A00)
+
+    /** Red enough to read as failure on the dark Ground; the old #B33A00 disappeared. */
+    val Error = Color(0xFFE8543A)
 
     /** Colour of a Session Status, for dots, borders and labels. */
     fun statusColor(status: SessionStatus): Color =
@@ -53,31 +62,51 @@ object HeimdallTokens {
             SessionStatus.Error -> Error
         }
 
-    // Type scale (4dp baseline). Display serif names Projects and Sessions; mono
-    // carries Session output and Transcript tool lines.
-    val Display =
-        TextStyle(fontFamily = FontFamily.Serif, fontSize = 20.sp, fontWeight = FontWeight.Medium, lineHeight = 28.sp)
+    // Type scale (4dp baseline). Plex Sans carries the interface; Plex Mono carries
+    // Session output, tool lines and the role stub above each Transcript row.
     val Title =
         TextStyle(
-            fontFamily = FontFamily.Default,
+            fontFamily = HeimdallFonts.Sans,
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
             lineHeight = 22.sp,
         )
     val Body =
-        TextStyle(fontFamily = FontFamily.Default, fontSize = 14.sp, fontWeight = FontWeight.Normal, lineHeight = 20.sp)
+        TextStyle(
+            fontFamily = HeimdallFonts.Sans,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Normal,
+            lineHeight = 20.sp,
+        )
     val Label =
-        TextStyle(fontFamily = FontFamily.Default, fontSize = 12.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp)
+        TextStyle(
+            fontFamily = HeimdallFonts.Sans,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 16.sp,
+        )
+
+    /** The same label, for the one thing on screen that must catch the eye. */
+    val LabelStrong = Label.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+
+    /** The role stub above a Transcript row: a byline, not speech. */
+    val Stub =
+        TextStyle(
+            fontFamily = HeimdallFonts.Mono,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 14.sp,
+        )
     val Mono =
         TextStyle(
-            fontFamily = FontFamily.Monospace,
+            fontFamily = HeimdallFonts.Mono,
             fontSize = 12.sp,
             fontWeight = FontWeight.Normal,
             lineHeight = 16.sp,
         )
     val MonoSmall =
         TextStyle(
-            fontFamily = FontFamily.Monospace,
+            fontFamily = HeimdallFonts.Mono,
             fontSize = 11.sp,
             fontWeight = FontWeight.Normal,
             lineHeight = 14.sp,

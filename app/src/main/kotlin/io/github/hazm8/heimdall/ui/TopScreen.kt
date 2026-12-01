@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,9 +39,16 @@ import io.github.hazm8.heimdall.core.Screen
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 /** One 60 Hz frame, in milliseconds: how often the right stick's scroll is drained. */
 private const val FRAME_MS = 16f
+
+/** Fraction of the gap to the stick's target speed closed each frame. */
+private const val SCROLL_EASE = 0.15f
+
+/** Below this speed, in pixels per frame, the eased scroll is treated as stopped. */
+private const val SCROLL_STOP = 0.2f
 
 /**
  * The top screen: Dashboard or Focus Mode, a full replacement for the Selection.
@@ -77,6 +85,7 @@ private fun TopBar(state: HeimdallAppState) {
         BarLabel("Bifrost · hightower", HeimdallTokens.Mist)
         BarLabel("Operator", HeimdallTokens.Mist)
         Spacer(Modifier.weight(1f))
+        if (state.errorCount > 0) BarLabel("${state.errorCount} Error", HeimdallTokens.Error, strong = true)
         BarLabel("${state.attentionCount} need Attention", HeimdallTokens.Waiting)
     }
 }
@@ -91,18 +100,8 @@ private fun Dashboard(
     val listState = rememberLazyListState()
     // The Selection moves through a still list; the list only scrolls to bring it back
     // into view. The right stick scrolls the list on its own (see scrollVelocity).
-    LaunchedEffect(state.selectionId) {
-        val index = rows.indexOfFirst { it.id == state.selectionId }
-        if (index >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
-            listState.animateScrollToItem(index)
-        }
-    }
-    LaunchedEffect(state.scrollVelocity) {
-        while (state.scrollVelocity != 0f) {
-            listState.dispatchRawDelta(state.scrollVelocity * FRAME_MS)
-            delay(FRAME_MS.toLong())
-        }
-    }
+    LaunchedEffect(state.selectionId) { revealSelection(state.selectionId, rows, listState) }
+    LaunchedEffect(Unit) { drainStickScroll(state, listState) }
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxWidth().padding(horizontal = HeimdallSpacing.Lg),
@@ -255,6 +254,43 @@ fun pulseAlpha(): Float =
 private fun BarLabel(
     text: String,
     color: Color,
+    strong: Boolean = false,
 ) {
-    Text(text = text, style = HeimdallTokens.Label, color = color, maxLines = 1)
+    Text(
+        text = text,
+        style = if (strong) HeimdallTokens.LabelStrong else HeimdallTokens.Label,
+        color = color,
+        maxLines = 1,
+    )
+}
+
+/** Scroll only if the Selection is off screen: the highlight travels through a still list. */
+private suspend fun revealSelection(
+    selectionId: String?,
+    rows: List<Session>,
+    listState: LazyListState,
+) {
+    val index = rows.indexOfFirst { it.id == selectionId }
+    if (index >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
+        listState.animateScrollToItem(index)
+    }
+}
+
+/**
+ * Drain the right stick each frame, easing towards its speed so the list never starts or
+ * stops with a jolt, and keep running so a held stick scrolls evenly rather than in the
+ * bursts the axis reports arrive in.
+ */
+private suspend fun drainStickScroll(
+    state: HeimdallAppState,
+    listState: LazyListState,
+) {
+    var speed = 0f
+    while (true) {
+        val target = state.scrollVelocity
+        speed += (target - speed) * SCROLL_EASE
+        if (target == 0f && abs(speed) < SCROLL_STOP) speed = 0f
+        if (speed != 0f) listState.dispatchRawDelta(speed)
+        delay(FRAME_MS.toLong())
+    }
 }

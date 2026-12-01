@@ -109,7 +109,7 @@ class MainActivity : ComponentActivity() {
         axis: Float,
         state: HeimdallAppState,
     ) {
-        state.scrollVelocity = if (abs(axis) > STICK_SCROLL_THRESHOLD) -axis * STICK_SCROLL_STEP else 0f
+        state.scrollVelocity = if (abs(axis) > STICK_SCROLL_THRESHOLD) axis * STICK_SCROLL_STEP else 0f
     }
 
     /** Latched so a held stick steps once, not on every axis report. */
@@ -199,8 +199,8 @@ private const val STICK_THRESHOLD = 0.6f
 /** Right-stick deflection that starts scrolling, so a resting thumb does not creep. */
 private const val STICK_SCROLL_THRESHOLD = 0.15f
 
-/** Pixels per frame at full right-stick deflection. */
-private const val STICK_SCROLL_STEP = 24f
+/** Pixels per frame at full right-stick deflection; the Dashboard eases towards it. */
+private const val STICK_SCROLL_STEP = 8f
 
 /**
  * The Action Deck on the bottom screen. Non-focusable: the deck never takes key

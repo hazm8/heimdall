@@ -49,6 +49,10 @@ class HeimdallAppState(
     val attentionCount: Int
         get() = sessions.count { it.demandsAttention }
 
+    /** Sessions that stopped on a failure: the ones the top bar calls out first. */
+    val errorCount: Int
+        get() = sessions.count { it.status == SessionStatus.Error }
+
     fun selection(): Session? = sessions.firstOrNull { it.id == selectionId }
 
     /**

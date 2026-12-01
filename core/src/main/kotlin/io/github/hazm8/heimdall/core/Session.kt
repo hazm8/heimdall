@@ -31,6 +31,8 @@ data class Session(
     val approvalId: String? = null,
     /** The Project this Session belongs to, as Hermes reports it. Null until Hermes says. */
     val project: String? = null,
+    /** The Hermes Profile running this Session; the Transcript stub names the agent by it. */
+    val profile: String = "default",
     /** Computed: whether this Session deserves the user's eyes. */
     val demandsAttention: Boolean,
 ) {

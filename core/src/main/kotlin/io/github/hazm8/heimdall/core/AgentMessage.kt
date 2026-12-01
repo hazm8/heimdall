@@ -20,6 +20,9 @@ data class AgentMessage(
     enum class AgentRole {
         User,
         Agent,
+
+        /** The agent's own thinking before it answers; quieter than speech on screen. */
+        Reasoning,
         Tool,
     }
 }

@@ -77,7 +77,7 @@ private fun Transcript(
         verticalArrangement = Arrangement.spacedBy(HeimdallSpacing.Sm),
     ) {
         items(messages, key = { it.id }) { message ->
-            MessageRow(message)
+            MessageRow(message, session.profile)
         }
         if (session.isWaitingOnApproval()) {
             item(key = "approval") { ApprovalCard(state, session) }
@@ -85,34 +85,61 @@ private fun Transcript(
     }
 }
 
+/**
+ * One Transcript row. Speech reads as speech: a role stub above the text, the agent named
+ * by its Profile. Tool activity sinks into the background, and reasoning sits on its own
+ * tint so thinking is never mistaken for an answer.
+ */
 @Composable
-private fun MessageRow(message: AgentMessage) {
-    val accent =
-        when (message.role) {
-            AgentMessage.AgentRole.User -> HeimdallTokens.Gold
-            AgentMessage.AgentRole.Tool -> HeimdallTokens.Mist
-            AgentMessage.AgentRole.Agent -> Color.Transparent
-        }
-    Row(
+private fun MessageRow(
+    message: AgentMessage,
+    profile: String,
+) {
+    val isTool = message.role == AgentMessage.AgentRole.Tool
+    Column(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .background(HeimdallTokens.Card, RoundedCornerShape(6.dp))
-                .border(width = 3.dp, color = accent, shape = RoundedCornerShape(6.dp)),
+                .background(tintFor(message.role), RoundedCornerShape(6.dp))
+                .border(width = 3.dp, color = accentFor(message.role), shape = RoundedCornerShape(6.dp))
+                .padding(HeimdallSpacing.Md),
+        verticalArrangement = Arrangement.spacedBy(HeimdallSpacing.Xs),
     ) {
+        if (!isTool) {
+            val isUser = message.role == AgentMessage.AgentRole.User
+            Text(
+                text = if (isUser) "you" else profile,
+                style = HeimdallTokens.Stub,
+                color = if (isUser) HeimdallTokens.Gold else HeimdallTokens.Mist,
+            )
+        }
         Text(
-            text =
-                when (message.role) {
-                    AgentMessage.AgentRole.Tool -> "tool · ${message.content}"
-                    AgentMessage.AgentRole.User -> "you · ${message.content}"
-                    AgentMessage.AgentRole.Agent -> message.content
-                },
-            style = if (message.role == AgentMessage.AgentRole.Tool) HeimdallTokens.Mono else HeimdallTokens.Body,
-            color = if (message.role == AgentMessage.AgentRole.Tool) HeimdallTokens.Mist else HeimdallTokens.Pearl,
-            modifier = Modifier.padding(HeimdallSpacing.Md),
+            text = message.content,
+            style = if (isTool) HeimdallTokens.Mono else HeimdallTokens.Body,
+            color = textColorFor(message.role),
         )
     }
 }
+
+/** Tool rows sink below the Card; reasoning lifts above it; speech sits on it. */
+private fun tintFor(role: AgentMessage.AgentRole): Color =
+    when (role) {
+        AgentMessage.AgentRole.Tool -> HeimdallTokens.ToolTint
+        AgentMessage.AgentRole.Reasoning -> HeimdallTokens.ReasoningTint
+        else -> HeimdallTokens.Card
+    }
+
+/** Only the user's own words carry the accent rule. */
+private fun accentFor(role: AgentMessage.AgentRole): Color =
+    if (role == AgentMessage.AgentRole.User) HeimdallTokens.Gold else Color.Transparent
+
+/** Tool activity is dimmed; reasoning is muted; answers are full strength. */
+private fun textColorFor(role: AgentMessage.AgentRole): Color =
+    when (role) {
+        AgentMessage.AgentRole.Tool -> HeimdallTokens.Dim
+        AgentMessage.AgentRole.Reasoning -> HeimdallTokens.Mist
+        else -> HeimdallTokens.Pearl
+    }
 
 /** The pending Approval, rendered inline in the Transcript. */
 @Composable

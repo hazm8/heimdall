@@ -40,6 +40,7 @@ class FakeGateway(
                     parentId = seed.parentIndex?.let { sessionId(blockBase + it) },
                     approvalId = approvalId,
                     project = seed.project,
+                    profile = SEED_PROFILES[index % SEED_PROFILES.size],
                     demandsAttention = status.demandsAttention,
                 )
             sessions[id] = session
@@ -130,7 +131,7 @@ class FakeGateway(
                 ),
                 AgentMessage(
                     id = "msg-$at-a",
-                    role = AgentMessage.AgentRole.Agent,
+                    role = AgentMessage.AgentRole.Reasoning,
                     content = "Reading the project files and planning the change…",
                     timestamp = at + 1,
                 ),
@@ -158,6 +159,9 @@ class FakeGateway(
     private companion object {
         /** Ten sessions per seed cycle, so every status is visible on the Dashboard. */
         const val SEED_SESSIONS = 10
+
+        /** Profiles the mock Sessions run under; the Transcript stub names the agent by one. */
+        val SEED_PROFILES = listOf("default", "bambi", "pandora")
 
         /** Spacing between seeded activity timestamps. */
         const val ACTIVITY_STEP_MS = 1_000L

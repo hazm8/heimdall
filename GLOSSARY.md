@@ -24,6 +24,10 @@ _Avoid_: gateway, Hermes Gateway (Hermes already has a different thing called th
 
 ## Work
 
+**Profile**:
+The Hermes profile a Session runs under on the PC; each profile has its own skills, memory and configuration, and names the agent in the Transcript.
+_Avoid_: account, user, persona
+
 **Project**:
 A workspace on the PC (such as Bambi or Daughters of Eden) that groups related Sessions.
 _Avoid_: workspace, folder, repo
@@ -68,7 +72,7 @@ A message the user sends to a Session.
 _Avoid_: command, input
 
 **Transcript**:
-The ordered history of a Session: Prompts, agent messages, tool activity and output.
+The ordered history of a Session: Prompts, agent messages, reasoning, tool activity and output.
 _Avoid_: log, history, terminal output
 
 ## Interface
