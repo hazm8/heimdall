@@ -1,0 +1,67 @@
+package io.github.hazm8.heimdall.ui
+
+import io.github.hazm8.heimdall.core.AgentMessage
+import io.github.hazm8.heimdall.core.Screen
+import io.github.hazm8.heimdall.core.SessionStatus
+import io.github.hazm8.heimdall.link.FakeGateway
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+/**
+ * One scripted walk of the v0.1 prototype: the same [HeimdallAppState] both screens
+ * use, driven against the seeded [FakeGateway]. No Thor needed.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class SessionLifecycleTest {
+    @Test
+    fun `walk from Dashboard through an Approval and a Prompt and back`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val state = HeimdallAppState(FakeGateway(now = { 1_000L }), this)
+
+            // Dashboard lists the seeded Sessions, Selection starts on the first row.
+            assertEquals(Screen.Dashboard, state.screen)
+            assertTrue(state.sessions.isNotEmpty())
+            assertEquals(state.sessions.size, state.dashboardSessions().size)
+            assertNotNull(state.selection())
+            assertTrue(state.attentionCount > 0)
+
+            // Select a Waiting Session with an Approval.
+            repeat(state.sessions.size) {
+                if (state.selection()?.isWaitingOnApproval() != true) state.nextAttention()
+            }
+            val waiting = state.selection()!!
+            assertEquals(SessionStatus.Waiting, waiting.status)
+            assertNotNull(waiting.approvalId)
+            val attentionBefore = state.attentionCount
+
+            // Open it in Focus Mode: the Transcript loads, the Selection is unchanged.
+            state.openFocus()
+            assertEquals(Screen.Focus, state.screen)
+            assertEquals(waiting.id, state.selectionId)
+            assertTrue(state.transcripts.getValue(waiting.id).isNotEmpty())
+
+            // Answer the Approval from the Action Deck: Waiting clears.
+            state.allowApproval()
+            val approved = state.selection()!!
+            assertEquals(SessionStatus.Working, approved.status)
+            assertNull(approved.approvalId)
+            assertEquals(attentionBefore - 1, state.attentionCount)
+
+            // Send a Prompt: it lands in the Transcript.
+            state.sendPrompt()
+            val last = state.transcripts.getValue(waiting.id).last()
+            assertEquals(AgentMessage.AgentRole.User, last.role)
+            assertEquals("carry on", last.content)
+
+            // Back to the Dashboard: the Selection survives the round trip.
+            state.back()
+            assertEquals(Screen.Dashboard, state.screen)
+            assertEquals(waiting.id, state.selectionId)
+        }
+}
