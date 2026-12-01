@@ -5,19 +5,13 @@ import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.view.Display
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -45,12 +39,27 @@ import kotlinx.coroutines.SupervisorJob
  * the deck never steals the D-pad from the top screen.
  */
 class MainActivity : ComponentActivity() {
+    private lateinit var state: HeimdallAppState
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val state = HeimdallAppState(FakeGateway(), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+        state = HeimdallAppState(FakeGateway(), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
         showActionDeck(state)
-        setContent { TopScreenWithKeys(state) }
+        setContent {
+            BackHandler(enabled = state.screen == Screen.Focus) { state.back() }
+            TopScreen(state, Modifier.fillMaxSize())
+        }
     }
+
+    /**
+     * Keys are handled by the Activity, not by Compose: after a cold start no Compose
+     * node holds focus on the Thor, so `Modifier.onPreviewKeyEvent` never fires there.
+     * The D-pad must work without a prior touch.
+     */
+    override fun onKeyUp(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean = (this::state.isInitialized && onNavKey(keyCode, state)) || super.onKeyUp(keyCode, event)
 
     /** The Thor's bottom screen: display id 4 on current hardware, else any second one. */
     private fun showActionDeck(state: HeimdallAppState) {
@@ -69,48 +78,48 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** D-pad moves the Selection; A opens Focus Mode; B (or Back) returns to the Dashboard. */
-@Composable
-private fun TopScreenWithKeys(state: HeimdallAppState) {
-    BackHandler(enabled = state.screen == Screen.Focus) { state.back() }
-    TopScreen(
-        state = state,
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .onPreviewKeyEvent { event -> onNavKeyEvent(event, state) },
-    )
-}
-
-private fun onNavKeyEvent(
-    event: KeyEvent,
-    state: HeimdallAppState,
-): Boolean {
-    if (event.type != KeyEventType.KeyUp) return false
-    return when (event.key) {
-        // The D-pad moves the Selection on the Dashboard only; in Focus Mode the
-        // Transcript keeps it (and ignores it for now) so the Selection cannot
-        // silently change while the full view is up.
-        Key.DirectionUp ->
-            if (state.screen == Screen.Dashboard) true.also { state.moveSelection(-1) } else true
-        Key.DirectionDown ->
-            if (state.screen == Screen.Dashboard) true.also { state.moveSelection(1) } else true
-        else -> onNavActionKey(event.key, state)
-    }
-}
-
-private fun onNavActionKey(
-    key: Key,
+/** D-pad moves the Selection; A opens Focus Mode; B returns to the Dashboard. */
+private fun onNavKey(
+    keyCode: Int,
     state: HeimdallAppState,
 ): Boolean =
-    when (key) {
-        // ButtonA/ButtonB are the gamepad's; A/B cover a keyboard or an emulator.
-        Key.ButtonA, Key.A, Key.DirectionCenter ->
-            if (state.screen == Screen.Dashboard) true.also { state.openFocus() } else false
-        Key.ButtonB, Key.B ->
-            if (state.screen == Screen.Focus) true.also { state.back() } else false
+    when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_UP -> moveSelection(state, -1)
+        KeyEvent.KEYCODE_DPAD_DOWN -> moveSelection(state, 1)
+        else -> onActionKey(keyCode, state)
+    }
+
+/**
+ * The D-pad moves the Selection on the Dashboard only. In Focus Mode it is consumed
+ * without effect, so the Selection cannot silently change under the Transcript.
+ */
+private fun moveSelection(
+    state: HeimdallAppState,
+    offset: Int,
+): Boolean {
+    if (state.screen == Screen.Dashboard) state.moveSelection(offset)
+    return true
+}
+
+private fun onActionKey(
+    keyCode: Int,
+    state: HeimdallAppState,
+): Boolean =
+    when {
+        keyCode in CONFIRM_KEYS && state.screen == Screen.Dashboard -> {
+            state.openFocus()
+            true
+        }
+        keyCode in BACK_KEYS && state.screen == Screen.Focus -> {
+            state.back()
+            true
+        }
         else -> false
     }
+
+/** ButtonA/B are the gamepad's; the letter keys cover a keyboard or an emulator. */
+private val CONFIRM_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_DPAD_CENTER)
+private val BACK_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_B)
 
 /**
  * The Action Deck on the bottom screen. Non-focusable: the deck never takes key
