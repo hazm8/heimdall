@@ -8,6 +8,8 @@ import android.view.Display
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -31,6 +33,7 @@ import io.github.hazm8.heimdall.link.FakeGateway
 import io.github.hazm8.heimdall.ui.ActionDeck
 import io.github.hazm8.heimdall.ui.HeimdallAppState
 import io.github.hazm8.heimdall.ui.TopScreen
+import io.github.hazm8.heimdall.ui.isWaitingOnApproval
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,6 +49,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The DecorView does not exist yet in onCreate; insetsController would NPE.
+        window.decorView.post { goFullScreen() }
         state = HeimdallAppState(FakeGateway(), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
         showActionDeck(state)
         setContent {
@@ -115,6 +120,20 @@ class MainActivity : ComponentActivity() {
     /** Latched so a held stick steps once, not on every axis report. */
     private var stickDirection = 0
 
+    /** The Thor is a console: status and navigation bars are hidden on both screens. */
+    private fun goFullScreen() {
+        window.insetsController?.apply {
+            hide(WindowInsets.Type.systemBars())
+            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    /** Bars can come back after a focus change; take the screen again when we have focus. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) goFullScreen()
+    }
+
     /** The Thor's bottom screen: display id 4 on current hardware, else any second one. */
     private fun showActionDeck(state: HeimdallAppState) {
         val manager = getSystemService(DISPLAY_SERVICE) as DisplayManager
@@ -143,9 +162,24 @@ private fun onNavKey(
         KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BUTTON_R1 -> moveSelection(state, 1)
         KeyEvent.KEYCODE_BUTTON_L2 -> moveProject(state, -1)
         KeyEvent.KEYCODE_BUTTON_R2 -> moveProject(state, 1)
+        // The other two face buttons answer an Approval. Nintendo layout again: the left
+        // button is labelled Y (Android calls it BUTTON_X) and accepts; the top one is
+        // labelled X (BUTTON_Y) and cancels.
+        KeyEvent.KEYCODE_BUTTON_X -> answerApproval(state, approve = true)
+        KeyEvent.KEYCODE_BUTTON_Y -> answerApproval(state, approve = false)
         // A/B are one-shot: a held button must not repeat.
         else -> event.repeatCount == 0 && onActionKey(keyCode, state)
     }
+
+/** Answers the Selection's pending Approval, if it has one. Y accepts, X cancels. */
+private fun answerApproval(
+    state: HeimdallAppState,
+    approve: Boolean,
+): Boolean {
+    if (state.selection()?.isWaitingOnApproval() != true) return false
+    if (approve) state.allowApproval() else state.denyApproval()
+    return true
+}
 
 /**
  * The D-pad and bumpers move the Selection on the Dashboard only. In Focus Mode they are
@@ -200,7 +234,7 @@ private const val STICK_THRESHOLD = 0.6f
 private const val STICK_SCROLL_THRESHOLD = 0.15f
 
 /** Pixels per frame at full right-stick deflection; the Dashboard eases towards it. */
-private const val STICK_SCROLL_STEP = 8f
+private const val STICK_SCROLL_STEP = 16f
 
 /**
  * The Action Deck on the bottom screen. Non-focusable: the deck never takes key
@@ -228,6 +262,8 @@ private class DeckPresentation(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         savedStateRegistryController.performRestore(savedInstanceState)
+        // The deck is a control surface, not an app window: no status or navigation bar.
+        window?.decorView?.post { window?.insetsController?.hide(WindowInsets.Type.systemBars()) }
         val view =
             ComposeView(context).apply {
                 setViewTreeLifecycleOwner(this@DeckPresentation)
