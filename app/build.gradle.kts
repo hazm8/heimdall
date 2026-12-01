@@ -41,6 +41,7 @@ android {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":link"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)

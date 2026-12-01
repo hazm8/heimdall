@@ -32,19 +32,37 @@ two adapters. See [ADR-0002](docs/adr/0002-few-deep-modules.md).
 
 | Module | What it is | May depend on | Start reading at |
 |---|---|---|---|
-| `:core` | The domain model: Sessions, Projects, Approvals and the rules about them. Pure Kotlin, no Android, no I/O. | nothing | `SessionStatus.kt` |
-| `:app` | The Android app: Compose UI for both screens, navigation and input handling. | `:core` | `MainActivity.kt` |
+| `:core` | The domain model: Sessions, Transcripts, Approvals, Bindings and the rules about them. Pure Kotlin, no Android, no I/O. | nothing | `SessionStatus.kt`, `Session.kt`, `AgentMessage.kt`, `Approval.kt`, `Screen.kt`, `Context.kt`, `ControlProfile.kt` |
+| `:link` | The connection to Hermes. `HermesGateway` is what the UI needs; the Fake and Bifrost adapters implement it. | `:core` | `HermesGateway.kt`, `FakeGateway.kt` |
+| `:app` | The Android app: Compose UI for both screens, navigation and input handling. | `:core`, `:link` | `MainActivity.kt` |
+
+### Adapters and the contract
+
+`:link` holds one interface and the adapters behind it. `FakeGateway` serves the
+v0.1 mock data; a Bifrost adapter will speak `hermes-gateway-v1` over the PC proxy.
+Both must pass `HermesGatewayContract` in `link/src/test`, so a change that only
+one adapter supports fails the build instead of surfacing as a UI bug.
 
 ### Planned (not yet created)
 
 These exist on paper so nobody invents a rival. Create each one when it has real
 code, not before. The wayfinder map decides their final shape.
 
-- `:link`: the connection to Hermes. Its interface is what the UI needs from
-  Hermes. It has two adapters: **Fake** (mock Sessions for v0.1) and **Bifrost**
-  (the real WebSocket client).
 - `bifrost/`: the PC-side proxy, written in Go and built outside Gradle.
   See [ADR-0003](docs/adr/0003-bifrost-device-security-model.md).
+
+### Allowed Module Dependencies
+
+The graph below is enforced by `./gradlew check` (`allowedModuleDependencies` in
+`build.gradle.kts`). Breaking a rule is a design change, not a refactor.
+
+```
+:core   → nothing
+:link   → :core
+:app    → :core, :link
+```
+
+This keeps `:core` free of Android, network, or storage, and prevents drift.
 
 ## Invariants
 

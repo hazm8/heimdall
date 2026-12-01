@@ -16,6 +16,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "heimdall"
 
-// Every module listed here must have an entry in ARCHITECTURE.md (enforced by `checkCodemap`).
+// Every module listed here must have an entry in ARCHITECTURE.md (enforced by `checkArchitecture`).
 include(":app")
 include(":core")
+include(":link")

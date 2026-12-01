@@ -44,7 +44,8 @@ subprojects {
 val allowedModuleDependencies: Map<String, Set<String>> =
     mapOf(
         ":core" to emptySet(),
-        ":app" to setOf(":core"),
+        ":app" to setOf(":core", ":link"),
+        ":link" to setOf(":core"),
     )
 
 val checkArchitecture by tasks.registering {

@@ -1,0 +1,73 @@
+package io.github.hazm8.heimdall.link
+
+import io.github.hazm8.heimdall.core.AgentMessage
+import io.github.hazm8.heimdall.core.Session
+
+/**
+ * The connection to Hermes, as the UI needs it.
+ *
+ * Two adapters share this seam: [FakeGateway] for the v0.1 mock data, and a
+ * Bifrost adapter speaking `hermes-gateway-v1` (ADR-0001). Callers never see the
+ * wire protocol; every method answers in domain terms.
+ *
+ * Adapters report expected failures as values, not exceptions: an unknown Session
+ * comes back as a failed [PromptResult] or [ApprovalResult]. [resumeSession] is the
+ * exception because it returns a Session, and there is no Session to return for an
+ * id Hermes does not know.
+ *
+ * Every adapter must pass `HermesGatewayContract`. See ARCHITECTURE.md:link.
+ */
+interface HermesGateway {
+    /** The Sessions still open to work: Idle, Working or Waiting. */
+    suspend fun listLiveSessions(): List<Session>
+
+    /** Every Session Heimdall knows about, including Done and Error. */
+    suspend fun listStoredSessions(): List<Session>
+
+    /**
+     * Mark a stored Session Working and attach to its live feed.
+     *
+     * @throws IllegalArgumentException when Hermes does not know the id.
+     */
+    suspend fun resumeSession(sessionId: String): Session
+
+    /** The Session's Transcript, oldest entry first. Empty when it has none. */
+    suspend fun getTranscript(sessionId: String): List<AgentMessage>
+
+    /** Send a Prompt to a Session. */
+    suspend fun sendPrompt(
+        sessionId: String,
+        prompt: String,
+    ): PromptResult
+
+    /** Ask Hermes to stop the Session's current work. Unknown ids are ignored. */
+    suspend fun interruptSession(sessionId: String)
+
+    /** Approve or deny a pending Approval for a Session. */
+    suspend fun answerApproval(
+        sessionId: String,
+        approvalId: String,
+        approve: Boolean,
+    ): ApprovalResult
+
+    /**
+     * Observe Sessions as they change.
+     *
+     * @return a function that stops the subscription. Calling it twice is harmless.
+     */
+    suspend fun subscribeToChanges(onChange: (Session) -> Unit): () -> Unit
+}
+
+/** The outcome of [HermesGateway.sendPrompt]. */
+data class PromptResult(
+    val success: Boolean,
+    val messageId: String? = null,
+    val error: String? = null,
+)
+
+/** The outcome of [HermesGateway.answerApproval]. */
+data class ApprovalResult(
+    val success: Boolean,
+    val approvalId: String? = null,
+    val error: String? = null,
+)
