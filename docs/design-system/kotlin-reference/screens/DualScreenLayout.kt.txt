@@ -1,0 +1,635 @@
+/*
+ * Heimdall Dual-Screen Layout — Himinbjörg (Top) & Bifrost (Bottom)
+ * Mythologically-grounded screen choreography for the AYN Thor.
+ */
+
+package com.hazm8.heimdall.ui.screens
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.ms
+import com.hazm8.heimdall.ui.components.ActionDeckCard
+import com.hazm8.heimdall.ui.components.BottomNavigationBar
+import com.hazm8.heimdall.ui.components.FocusModePanel
+import com.hazm8.heimdall.ui.components.SessionCard
+import com.hazm8.heimdall.ui.components.StatusBadge
+import com.hazm8.heimdall.ui.theme.HeimdallColors
+import com.hazm8.heimdall.ui.theme.HeimdallLayout
+import com.hazm8.heimdall.ui.theme.HeimdallSpacing
+import com.hazm8.heimdall.ui.theme.HeimdallTokens
+import com.hazm8.heimdall.ui.theme.LocalHeimdallTokens
+import com.hazm8.heimdall.ui.theme.SessionStatus
+import com.hazm8.heimdall.ui.theme.heimdallColors
+import com.hazm8.heimdall.ui.theme.heimdallLayout
+import com.hazm8.heimdall.ui.theme.heimdallTokens
+import com.hazm8.heimdall.ui.theme.statusColor
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TOP SCREEN — HIMINBJORG (Watchtower)
+// Dashboard / Focus Mode
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+fun HiminbjorgScreen(
+    sessions: List<SessionUiModel>,
+    focusedSession: SessionUiModel? = null,
+    onSessionFocus: (SessionUiModel) -> Unit,
+    onSessionStop: (SessionUiModel) -> Unit,
+    onProjectSwitch: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = heimdallTokens()
+    val colors = heimdallColors()
+    val layout = heimdallLayout()
+    val spacing = tokens.spacing
+
+    val scrollState = rememberScrollState()
+
+    // Background: Watchtower cliffs at dawn
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .fillMaxHeight()
+            .background(colors.surfacePrimary)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .verticalScroll(scrollState)
+                .padding(top = layout.TOP_STATUS_BAR),
+            verticalArrangement = Arrangement.spacedBy(spacing.SECTION_GAP)
+        ) {
+            // Header: Project + Device Status
+            HiminbjorgHeader(
+                projectName = sessions.firstOrNull()?.projectName ?? "No Project",
+                deviceStatus = DeviceStatus.Connected,
+                onProjectSwitch = onProjectSwitch
+            )
+
+            // Content: Dashboard or Focus Mode
+            focusedSession?.let { session ->
+                FocusModePanel(
+                    session = session,
+                    onClose = { /* handled by parent */ },
+                    onSendPrompt = { /* TODO */ },
+                    onApprove = { /* TODO */ },
+                    onViewRaw = { /* TODO */ }
+                )
+            } ?: DashboardSessionList(
+                sessions = sessions,
+                onFocusClick = onSessionFocus,
+                onStopClick = onSessionStop
+            )
+        }
+    }
+}
+
+@Composable
+fun HiminbjorgHeader(
+    projectName: String,
+    deviceStatus: DeviceStatus,
+    onProjectSwitch: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = heimdallTokens()
+    val colors = heimdallColors()
+    val layout = heimdallLayout()
+    val spacing = tokens.spacing
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(layout.TOP_HEADER_HEIGHT)
+            .padding(horizontal = spacing.SCREEN_MARGIN),
+        color = colors.surfaceElevated,
+        shape = androidx.compose.ui.graphics.RoundedCornerShape(12.dp),
+        shadowElevation = 2.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(spacing.MD),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "HIMINBJÖRG",
+                    style = tokens.typography.labelSmall.copy(
+                        color = colors.heimdallGold,
+                        letterSpacing = 1.sp
+                    )
+                )
+                Text(
+                    text = projectName,
+                    style = tokens.typography.headlineMedium,
+                    color = colors.contentPrimary,
+                    maxLines = 1
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.MD),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DeviceStatusIndicator(status = deviceStatus)
+                StatusBadge(status = SessionStatus.Idle, showIcon = false) // Placeholder
+                androidx.compose.material3.IconButton(onClick = onProjectSwitch) {
+                    androidx.compose.material3.Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Default.SwapVert,
+                        contentDescription = "Switch Project",
+                        tint = colors.contentPrimary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DeviceStatusIndicator(status: DeviceStatus) {
+    val colors = heimdallColors()
+    val tokens = heimdallTokens()
+
+    val (color, label) = when (status) {
+        DeviceStatus.Connected -> colors.thresholdHarmony to "Thor Linked"
+        DeviceStatus.Connecting -> colors.heimdallAmber to "Pairing..."
+        DeviceStatus.Disconnected -> colors.stateError to "Disconnected"
+    }
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(tokens.spacing.XS),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.size(8.dp).background(color, androidx.compose.ui.graphics.RoundedCornerShape(4.dp)))
+        Text(text = label, style = tokens.typography.labelSmall, color = color)
+    }
+}
+
+enum class DeviceStatus { Connected, Connecting, Disconnected }
+
+@Composable
+fun DashboardSessionList(
+    sessions: List<SessionUiModel>,
+    onFocusClick: (SessionUiModel) -> Unit,
+    onStopClick: (SessionUiModel) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = heimdallTokens()
+    val spacing = tokens.spacing
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = spacing.SCREEN_MARGIN),
+        verticalArrangement = Arrangement.spacedBy(spacing.SM)
+    ) {
+        if (sessions.isEmpty()) {
+            EmptyDashboardState()
+        } else {
+            sessions.forEach { session ->
+                SessionCard(
+                    session = session,
+                    onFocusClick = { onFocusClick(session) },
+                    onStopClick = { onStopClick(session) },
+                    onMoreClick = { /* TODO */ }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun EmptyDashboardState() {
+    val tokens = heimdallTokens()
+    val colors = heimdallColors()
+    val spacing = tokens.spacing
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = spacing.XXL),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(spacing.LG)
+        ) {
+            // Tower icon placeholder
+            Text(text = "🏔️", fontSize = 64.sp)
+            Text(
+                text = "Himinbjörg Awaits",
+                style = tokens.typography.displayMedium,
+                color = colors.contentPrimary
+            )
+            Text(
+                text = "No sessions active. Connect Thor and start a Hermes session to begin your watch.",
+                style = tokens.typography.bodyMedium,
+                color = colors.contentSecondary,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BOTTOM SCREEN — BIFROST (Rainbow Bridge)
+// Action Deck
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+fun BifrostScreen(
+    actions: List<ActionUiModel>,
+    onApprove: (String) -> Unit,
+    onDeny: (String) -> Unit,
+    onPrompt: (String) -> Unit,
+    onNavigate: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = heimdallTokens()
+    val colors = heimdallColors()
+    val layout = heimdallLayout()
+    val spacing = tokens.spacing
+
+    val scrollState = rememberScrollState()
+
+    // Background: Bifrost three-band gradient with ambient shimmer
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .fillMaxHeight()
+            .background(BifrostBackground())
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .verticalScroll(scrollState)
+                .padding(bottom = layout.BOTTOM_NAV_HEIGHT + spacing.LG),
+            verticalArrangement = Arrangement.spacedBy(spacing.MD)
+        ) {
+            // Header
+            BifrostHeader(actionCount = actions.size)
+
+            // Action Deck
+            if (actions.isEmpty()) {
+                EmptyBifrostState()
+            } else {
+                Column(
+                    modifier = Modifier.padding(horizontal = spacing.SCREEN_MARGIN),
+                    verticalArrangement = Arrangement.spacedBy(spacing.MD)
+                ) {
+                    actions.forEach { action ->
+                        ActionDeckCard(
+                            action = action,
+                            onPrimaryAction = {
+                                when (action.type) {
+                                    ActionType.Approval -> onApprove(action.id)
+                                    ActionType.Prompt -> onPrompt(action.id)
+                                    ActionType.Navigation -> onNavigate(action.id)
+                                    else -> Unit
+                                }
+                            },
+                            onSecondaryAction = {
+                                when (action.type) {
+                                    ActionType.Approval -> onDeny(action.id)
+                                    else -> Unit
+                                }
+                            },
+                            isExpanded = action.isExpanded,
+                            onToggleExpand = { /* TODO: toggle expansion */ }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Bottom Navigation — Fixed, spans hinge
+        BottomNavigationBar(
+            onApprove = { /* TODO: find approval action */ },
+            onPrompt = { /* TODO */ },
+            onNavigate = { /* TODO */ },
+            onDeny = { /* TODO */ },
+            onMore = { /* TODO */ },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(layout.BOTTOM_NAV_HEIGHT)
+        )
+    }
+}
+
+// Bifrost Background with animated three-band gradient
+@Composable
+fun BifrostBackground(): Color {
+    // In real implementation, this would be a Canvas with animated gradient
+    // For now, return the base void color
+    return heimdallColors().bifrostVoid
+}
+
+@Composable
+fun BifrostHeader(actionCount: Int) {
+    val tokens = heimdallTokens()
+    val colors = heimdallColors()
+    val spacing = tokens.spacing
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = spacing.SCREEN_MARGIN, top = spacing.LG),
+        color = colors.bifrostVoidRise.copy(alpha = 0.9f),
+        shape = androidx.compose.ui.graphics.RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(spacing.MD),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "BIFROST",
+                style = tokens.typography.labelSmall.copy(
+                    color = colors.bifrostAether,
+                    letterSpacing = 1.sp
+                )
+            )
+            Text(
+                text = "$actionCount action${if (actionCount != 1) "s" else ""} awaiting passage",
+                style = tokens.typography.bodyMedium,
+                color = colors.contentOnDark
+            )
+        }
+    }
+}
+
+@Composable
+fun EmptyBifrostState() {
+    val tokens = heimdallTokens()
+    val colors = heimdallColors()
+    val spacing = tokens.spacing
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = spacing.XXL),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(spacing.LG)
+        ) {
+            Text(text = "🌈", fontSize = 64.sp)
+            Text(
+                text = "Bifrost Lies Dormant",
+                style = tokens.typography.displayMedium,
+                color = colors.contentOnDark
+            )
+            Text(
+                text = "No actions require crossing. The bridge shimmers, waiting for the Gjallarhorn's call.",
+                style = tokens.typography.bodyMedium,
+                color = colors.contentOnDark.copy(alpha = 0.7f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// DUAL-SCREEN ORCHESTRATOR
+// Manages the choreography between Himinbjörg and Bifrost
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+fun HeimdallDualScreen(
+    sessions: List<SessionUiModel>,
+    actions: List<ActionUiModel>,
+    focusedSession: SessionUiModel? = null,
+    onSessionFocus: (SessionUiModel) -> Unit,
+    onSessionStop: (SessionUiModel) -> Unit,
+    onApprove: (String) -> Unit,
+    onDeny: (String) -> Unit,
+    onPrompt: (String) -> Unit,
+    onNavigate: (String) -> Unit,
+    onProjectSwitch: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // This composable would be used in a dual-display aware Activity
+    // For single-screen preview, we stack them vertically
+
+    Column(modifier = modifier.fillMaxSize()) {
+        // Top Screen: Himinbjörg
+        HiminbjorgScreen(
+            sessions = sessions,
+            focusedSession = focusedSession,
+            onSessionFocus = onSessionFocus,
+            onSessionStop = onSessionStop,
+            onProjectSwitch = onProjectSwitch,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(HeimdallLayout.SCREEN_HEIGHT)
+        )
+
+        // Hinge divider
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(HeimdallLayout.HINGE_GAP)
+                .background(heimdallColors().dividerStrong)
+        )
+
+        // Bottom Screen: Bifrost
+        BifrostScreen(
+            actions = actions,
+            onApprove = onApprove,
+            onDeny = onDeny,
+            onPrompt = onPrompt,
+            onNavigate = onNavigate,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(HeimdallLayout.SCREEN_HEIGHT)
+        )
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PREVIEWS
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Preview(name = "Himinbjörg Dashboard", device = "phone", group = "Heimdall Screens")
+@Composable
+fun HiminbjorgDashboardPreview() {
+    HeimdallTheme(darkTheme = false) {
+        HiminbjorgScreen(
+            sessions = listOf(
+                SessionUiModel(
+                    sessionId = "local-a1b2c3d4",
+                    projectName = "Bambi Companion",
+                    status = SessionStatus.Working,
+                    promptPreview = "Build the goonchive archive with FastAPI backend...",
+                    timestamp = "14:32:17"
+                ),
+                SessionUiModel(
+                    sessionId = "local-e5f6g7h8",
+                    projectName = "Daughters of Eden",
+                    status = SessionStatus.Waiting,
+                    promptPreview = "Waiting for approval to deploy to staging...",
+                    timestamp = "14:30:45"
+                ),
+                SessionUiModel(
+                    sessionId = "local-i9j0k1l2",
+                    projectName = "Heimdall",
+                    status = SessionStatus.Done,
+                    promptPreview = "Design system implementation complete.",
+                    timestamp = "14:15:22"
+                )
+            ),
+            onSessionFocus = {},
+            onSessionStop = {},
+            onProjectSwitch = {}
+        )
+    }
+}
+
+@Preview(name = "Himinbjörg Focus Mode", device = "phone", group = "Heimdall Screens")
+@Composable
+fun HiminbjorgFocusPreview() {
+    HeimdallTheme(darkTheme = false) {
+        HiminbjorgScreen(
+            sessions = emptyList(),
+            focusedSession = SessionUiModel(
+                sessionId = "local-a1b2c3d4",
+                projectName = "Bambi Companion",
+                status = SessionStatus.Working,
+                promptPreview = "Build the goonchive archive...",
+                timestamp = "14:32:17",
+                conversationEntries = listOf(
+                    com.hazm8.heimdall.ui.components.ConversationEntryUiModel(
+                        role = com.hazm8.heimdall.ui.components.ConversationRole.User,
+                        content = "Build the goonchive archive with FastAPI backend and Android share target",
+                        timestamp = "14:30:00"
+                    ),
+                    com.hazm8.heimdall.ui.components.ConversationEntryUiModel(
+                        role = com.hazm8.heimdall.ui.components.ConversationRole.Assistant,
+                        content = "I'll create the FastAPI backend first, then the Android share target integration.",
+                        timestamp = "14:30:02"
+                    ),
+                    com.hazm8.heimdall.ui.components.ConversationEntryUiModel(
+                        role = com.hazm8.heimdall.ui.components.ConversationRole.Tool,
+                        content = "write_file(path=\"backend/main.py\", content=\"...\")",
+                        timestamp = "14:30:15"
+                    ),
+                    com.hazm8.heimdall.ui.components.ConversationEntryUiModel(
+                        role = com.hazm8.heimdall.ui.components.ConversationRole.Result,
+                        content = "✓ Written 3.2KB",
+                        timestamp = "14:30:16"
+                    )
+                )
+            ),
+            onSessionFocus = {},
+            onSessionStop = {},
+            onProjectSwitch = {}
+        )
+    }
+}
+
+@Preview(name = "Bifrost Action Deck", device = "phone", group = "Heimdall Screens")
+@Composable
+fun BifrostActionDeckPreview() {
+    HeimdallTheme(darkTheme = true) {
+        BifrostScreen(
+            actions = listOf(
+                com.hazm8.heimdall.ui.components.ActionUiModel(
+                    id = "action-1",
+                    type = com.hazm8.heimdall.ui.components.ActionType.Approval,
+                    title = "Deploy to Staging",
+                    description = "Session local-e5f6g7h8 requests permission to deploy the Daughters of Eden backend to staging environment.",
+                    sessionId = "local-e5f6g7h8",
+                    details = listOf(
+                        com.hazm8.heimdall.ui.components.DetailItem("Environment", "staging"),
+                        com.hazm8.heimdall.ui.components.DetailItem("Service", "api.daughtersofeden.com"),
+                        com.hazm8.heimdall.ui.components.DetailItem("Version", "v2.4.1")
+                    )
+                ),
+                com.hazm8.heimdall.ui.components.ActionUiModel(
+                    id = "action-2",
+                    type = com.hazm8.heimdall.ui.components.ActionType.Prompt,
+                    title = "Clarification Needed",
+                    description = "Session local-a1b2c3d4 needs clarification on the database schema for the archive.",
+                    sessionId = "local-a1b2c3d4"
+                ),
+                com.hazm8.heimdall.ui.components.ActionUiModel(
+                    id = "action-3",
+                    type = com.hazm8.heimdall.ui.components.ActionType.ToolOutput,
+                    title = "Gradle Check Complete",
+                    description = "Session local-i9j0k1l2 finished running ./gradlew check",
+                    sessionId = "local-i9j0k1l2",
+                    toolOutputPreview = com.hazm8.heimdall.ui.components.ToolOutputUiModel(
+                        lines = listOf(
+                            "> Task :detekt",
+                            "No issues found.",
+                            "> Task :test",
+                            "All tests passed.",
+                            "BUILD SUCCESSFUL in 45s"
+                        ),
+                        success = true,
+                        exitCodeDescription = "Exit 0"
+                    )
+                )
+            ),
+            onApprove = {},
+            onDeny = {},
+            onPrompt = {},
+            onNavigate = {}
+        )
+    }
+}
+
+@Preview(name = "Dual Screen Stacked", device = "phone", group = "Heimdall Screens")
+@Composable
+fun DualScreenPreview() {
+    HeimdallTheme(darkTheme = false) {
+        HeimdallDualScreen(
+            sessions = listOf(
+                SessionUiModel(
+                    sessionId = "local-a1b2c3d4",
+                    projectName = "Bambi Companion",
+                    status = SessionStatus.Working,
+                    promptPreview = "Build the goonchive archive...",
+                    timestamp = "14:32:17"
+                )
+            ),
+            actions = listOf(
+                com.hazm8.heimdall.ui.components.ActionUiModel(
+                    id = "action-1",
+                    type = com.hazm8.heimdall.ui.components.ActionType.Approval,
+                    title = "Deploy to Staging",
+                    description = "Session requests permission to deploy to staging.",
+                    sessionId = "local-a1b2c3d4"
+                )
+            ),
+            onSessionFocus = {},
+            onSessionStop = {},
+            onApprove = {},
+            onDeny = {},
+            onPrompt = {},
+            onNavigate = {},
+            onProjectSwitch = {}
+        )
+    }
+}

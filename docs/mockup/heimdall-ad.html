@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>Heimdall ad (1080x1350)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.3/p5.min.js"></script>
+<script>p5.disableFriendlyErrors = true;</script>
+<style>html,body{margin:0;background:#05070b}canvas{display:block;max-height:100vh;width:auto!important;margin:auto}</style>
+</head><body><script>
+// Concept: Heimdall guards the Bifrost. The rainbow bridge streams behind the Thor; the UI is the watchtower.
+const SEED = 7;
+const P = { bg1:'#070a14', bg2:'#101a33', body:'#12161f', edge:'#2a3345', panel:'#141a24', line:'#232c3b',
+  txt:'#d8e2f0', dim:'#7b8aa3', accent:'#6ee7ff', working:'#5aa9ff', waiting:'#ffb454', done:'#5fd38d', error:'#ff6b6b' };
+const F = 'system-ui, "Segoe UI", Helvetica, Arial, sans-serif', M = 'ui-monospace, Consolas, monospace';
+
+function setup() {
+  pixelDensity(1); createCanvas(1080, 1350); noLoop();
+  randomSeed(SEED); noiseSeed(SEED);
+  window._p5Ready = true;
+}
+
+function draw() {
+  const g = drawingContext;
+  // background gradient + stars
+  let gr = g.createLinearGradient(0, 0, 0, height); gr.addColorStop(0, P.bg1); gr.addColorStop(1, P.bg2);
+  g.fillStyle = gr; g.fillRect(0, 0, width, height);
+  noStroke();
+  for (let i = 0; i < 160; i++) { fill(210, 20, 100, random(20, 70)); circle(random(width), random(height * .7), random(1, 2.6)); }
+
+  bifrost();
+  vignette();
+  device();
+  adCopy();
+}
+
+// Streamlines through a curl-ish flow, hue picked by position across the bridge
+function bifrost() {
+  push(); blendMode(ADD); colorMode(HSB, 360, 100, 100, 100); noFill();
+  for (let i = 0; i < 420; i++) {
+    let x = random(-200, width + 200), y = random(height * .35, height + 200);
+    const t = (x + (height - y)) / (width + height);          // 0..1 across the diagonal
+    stroke((200 + t * 190) % 360, 70, 100, 7);
+    strokeWeight(random(.8, 2.4)); beginShape();
+    for (let s = 0; s < 260; s++) {
+      vertex(x, y);
+      const a = -0.62 + (noise(x * .0017, y * .0017) - .5) * 2.6;
+      x += Math.cos(a) * 6; y += Math.sin(a) * 6;
+    }
+    endShape();
+  }
+  pop();
+}
+
+function vignette() {
+  const g = drawingContext, v = g.createRadialGradient(width/2, height*.58, 250, width/2, height*.58, 900);
+  v.addColorStop(0, 'rgba(7,10,20,0)'); v.addColorStop(1, 'rgba(7,10,20,.78)');
+  g.fillStyle = v; g.fillRect(0, 0, width, height);
+}
+
+function rr(x, y, w, h, r, fillC, strokeC, sw = 1) {
+  fillC ? fill(fillC) : noFill(); strokeC ? (stroke(strokeC), strokeWeight(sw)) : noStroke();
+  rect(x, y, w, h, r);
+}
+function label(s, x, y, size, col, weight = 'normal', font = F, align = LEFT) {
+  noStroke(); fill(col); textFont(font); textStyle(weight === 'bold' ? BOLD : NORMAL);
+  textAlign(align, CENTER); textSize(size); text(s, x, y);
+}
+
+function device() {
+  const g = drawingContext;
+  push(); translate(width / 2, 825); rotate(-0.07);
+  // drop shadow + glow
+  g.shadowColor = 'rgba(110,231,255,.35)'; g.shadowBlur = 90; g.shadowOffsetY = 30;
+  rr(-410, -490, 820, 730, 70, P.body, P.edge, 3);
+  g.shadowBlur = 0; g.shadowOffsetY = 0; g.shadowColor = 'transparent';
+  // grips: sticks, d-pad, face buttons
+  fill('#0b0e14'); stroke(P.edge); strokeWeight(2);
+  circle(-345, -330, 80); circle(345, -90, 80);
+  fill(P.edge); noStroke(); circle(-345, -330, 46); circle(345, -90, 46);
+  fill('#0b0e14'); rect(-375, -110, 60, 18, 5); rect(-354, -131, 18, 60, 5);
+  const fb = [[345,-300,'#ffb454'],[385,-260,'#5fd38d'],[305,-260,'#5aa9ff'],[345,-220,'#ff6b6b']];
+  fb.forEach(([x, y, c]) => { fill('#0b0e14'); stroke(P.edge); circle(x, y, 38); fill(c); noStroke(); circle(x, y, 10); });
+  // screen bezels
+  rr(-290, -460, 580, 335, 22, '#04060a', P.edge, 2);
+  rr(-290, -95, 580, 305, 22, '#04060a', P.edge, 2);
+  rr(-80, -118, 160, 10, 5, '#1c2230');                      // hinge
+  topScreen(-280, -450, 560, 315);
+  bottomScreen(-280, -85, 560, 285);
+  pop();
+}
+
+function topScreen(x, y, w, h) {
+  const g = drawingContext;
+  g.save(); g.beginPath(); g.roundRect(x, y, w, h, 14); g.clip();
+  g.fillStyle = '#0b0e14'; g.fillRect(x, y, w, h);
+  label('HEIMDALL', x + 14, y + 20, 14, P.txt, 'bold');
+  pill(x + 112, y + 8, 128, 'Bifrost · hightower', P.done);
+  pill(x + 248, y + 8, 66, 'Operator', P.dim);
+  pill(x + w - 118, y + 8, 106, '2 need Attention', P.waiting);
+  const rows = [
+    ['Companion voice pipeline', 'Wire TTS blend params', 'Working', P.working, 0],
+    ['Goonchive backend', 'Approval: pip install fastapi-limiter', 'Waiting', P.waiting, 1],
+    ['Android share intent', 'Built app-debug.apk (4.1 MB)', 'Done', P.done, 0],
+    ['Service migration', 'rsync: connection refused', 'Error', P.error, 0]];
+  rows.forEach((r, i) => {
+    const py = y + 44 + i * 66, sel = i === 1;
+    if (sel) { g.shadowColor = P.accent; g.shadowBlur = 14; }
+    rr(x + 12, py, w - 24, 58, 8, P.panel, sel ? P.accent : P.line, sel ? 2 : 1);
+    g.shadowBlur = 0;
+    rr(x + 12, py + 1, 4, 56, 2, r[3]);
+    label(r[0], x + 28, py + 17, 14, P.txt, 'bold');
+    label(r[1], x + 28, py + 40, 12, '#a7b6cc', 'normal', M);
+    fill(r[3]); noStroke(); circle(x + w - 78, py + 17, 8);
+    label(r[2], x + w - 66, py + 17, 12, r[3]);
+  });
+  g.restore();
+}
+function pill(x, y, w, s, c) {
+  rr(x, y, w, 24, 12, null, P.line, 1.2);
+  label(s, x + w / 2, y + 12, 11, c, 'normal', F, CENTER);
+}
+
+function bottomScreen(x, y, w, h) {
+  const g = drawingContext;
+  g.save(); g.beginPath(); g.roundRect(x, y, w, h, 14); g.clip();
+  g.fillStyle = '#0b0e14'; g.fillRect(x, y, w, h);
+  label('Selection: ', x + 16, y + 22, 13, P.dim);
+  label('Goonchive backend · Waiting', x + 86, y + 22, 13, P.txt, 'bold');
+  const b = [['Allow','Approval',P.done],['Deny','Approval',P.error],['Details','show command',P.txt],
+             ['Focus','open Transcript',P.txt],['Prompt','voice / keys',P.txt],['Next Attention','jump',P.txt]];
+  b.forEach(([t, s, c], i) => {
+    const bx = x + 14 + (i % 3) * 182, by = y + 46 + Math.floor(i / 3) * 118;
+    rr(bx, by, 172, 106, 14, P.panel, (i < 2) ? c : P.line, (i < 2) ? 2 : 1.2);
+    label(t, bx + 86, by + 46, 20, c, 'bold', F, CENTER);
+    label(s, bx + 86, by + 74, 12, P.dim, 'normal', F, CENTER);
+  });
+  g.restore();
+}
+
+function adCopy() {
+  const g = drawingContext;
+  g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 24;
+  label('YOUR AGENTS', 70, 112, 92, '#f2f6ff', 'bold');
+  label('NEVER SLEEP.', 70, 200, 92, '#f2f6ff', 'bold');
+  g.shadowBlur = 0;
+  // rainbow rule
+  const rg = g.createLinearGradient(70, 0, 470, 0);
+  ['#ff6b6b','#ffb454','#5fd38d','#5aa9ff','#b48aff'].forEach((c, i) => rg.addColorStop(i / 4, c));
+  g.fillStyle = rg; g.fillRect(70, 250, 400, 6);
+  label('So you can.', 70, 296, 40, P.accent, 'bold');
+
+  g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 20;
+  label('HEIMDALL', 70, 1165, 70, '#f2f6ff', 'bold');
+  g.shadowBlur = 0;
+  label('Watch every Session. Answer every Approval.', 70, 1224, 28, '#c4d2e8');
+  label('One handheld. Two screens. Built for the AYN Thor.', 70, 1260, 24, P.dim);
+  rr(70, 1294, 330, 40, 21, P.accent);
+  label('Open source · hazm8/heimdall', 235, 1314, 18, '#04121a', 'bold', F, CENTER);
+}
+
+function keyPressed() { if (key === 's' || key === 'S') saveCanvas('heimdall-ad', 'png'); }
+</script></body></html>

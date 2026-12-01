@@ -1,0 +1,704 @@
+/*
+ * Heimdall Design Tokens — Kotlin Implementation
+ * Mythologically-grounded UI theme for the AYN Thor dual-screen companion app.
+ *
+ * "Heimdall is the watchman of the gods, and sits there by heaven's end to guard
+ * the bridge from the Hill-Giants. He needs less sleep than a bird; he sees
+ * equally well night and day a hundred leagues about him, and hears grass grow
+ * on the earth and wool on sheep, and everything that makes a louder sound."
+ * — Grímnismál 13
+ */
+
+package com.hazm8.heimdall.ui.theme
+
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Typography
+import androidx.compose.material3.Shapes
+import androidx.compose.runtime.CompositionLocal
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+// ═══════════════════════════════════════════════════════════════════════════
+// COLOR TOKENS — HSB values converted to sRGB for Compose
+// All semantic colors from the design system, ready for Material3 ColorScheme
+// ═══════════════════════════════════════════════════════════════════════════
+
+object HeimdallColors {
+
+    // ─── HEIMDALL: THE WATCHTOWER (Light Theme) ───
+
+    val HEIMDALL_WHITE        = Color(0xFFFFFFFF)
+    val HEIMDALL_PEARL        = Color(0xFFF5F0E8)
+    val HEIMDALL_MIST         = Color(0xFFC8D4E0)
+
+    val HEIMDALL_GOLD         = Color(0xFFF2D42E)
+    val HEIMDALL_GOLD_DIM     = Color(0xFFC4A81E)
+    val HEIMDALL_GOLD_DEEP    = Color(0xFF8C780D)
+    val HEIMDALL_AMBER        = Color(0xFFD99900)
+
+    val HEIMDALL_ICE          = Color(0xFFA8CCE6)
+    val HEIMDALL_ICE_DEEP     = Color(0xFF3D8BB8)
+
+    // ─── BIFROST: THE BRIDGE ───
+
+    val BIFROST_FIRE          = Color(0xFFF25C2E)
+    val BIFROST_FIRE_GLOW     = Color(0xFFE84A1A)
+    val BIFROST_EMBER         = Color(0xFFB33A00)
+
+    val BIFROST_AETHER        = Color(0xFF2EB8E8)
+    val BIFROST_AETHER_DIM    = Color(0xFF8FD8F5)
+    val BIFROST_AETHER_DEEP   = Color(0xFF0D8BB8)
+
+    val BIFROST_VOID          = Color(0xFF2D1B4D)
+    val BIFROST_VOID_RISE     = Color(0xFF4A3578)
+    val BIFROST_VOID_GLIMMER  = Color(0xFFC870F0)
+
+    // ─── THRESHOLD: WHERE WATCHTOWER MEETS BRIDGE ───
+
+    val THRESHOLD_GLINT       = Color(0xFFE6C800)
+    val THRESHOLD_PULSE       = Color(0xFFF55A5A)
+    val THRESHOLD_HARMONY     = Color(0xFF5FD8A8)
+
+    // ─── SEMANTIC ALIASES ───
+
+    // Surfaces
+    val SURFACE_PRIMARY       = HEIMDALL_WHITE
+    val SURFACE_ELEVATED      = HEIMDALL_PEARL
+    val SURFACE_OVERLAY       = BIFROST_VOID_RISE
+    val SURFACE_DEEP          = BIFROST_VOID
+
+    // Content
+    val CONTENT_PRIMARY       = Color(0xFF1A1A1A)
+    val CONTENT_SECONDARY     = Color(0xFF595959)
+    val CONTENT_ON_DARK       = HEIMDALL_WHITE
+    val CONTENT_ON_GOLD       = HEIMDALL_GOLD_DEEP
+
+    // Interactive
+    val INTERACT_PRIMARY      = BIFROST_FIRE
+    val INTERACT_SECONDARY    = HEIMDALL_ICE_DEEP
+    val INTERACT_TERTIARY     = HEIMDALL_GOLD
+    val INTERACT_DESTRUCTIVE  = BIFROST_EMBER
+
+    // State — maps directly to SessionStatus
+    val STATE_IDLE            = HEIMDALL_ICE
+    val STATE_WORKING         = THRESHOLD_PULSE
+    val STATE_WAITING         = THRESHOLD_PULSE
+    val STATE_DONE            = THRESHOLD_HARMONY
+    val STATE_ERROR           = BIFROST_EMBER
+
+    // Focus
+    val FOCUS_RING            = THRESHOLD_GLINT
+    val FOCUS_RING_INSET      = HEIMDALL_GOLD
+
+    // Dividers
+    val DIVIDER_SUBTLE        = Color(0xFFE0E0E0)
+    val DIVIDER_STRONG        = Color(0xFFB3B3B3)
+
+    // ─── NIGHT MODE TOKENS ───
+    // Based on mockup: deep navy/black, cool cyan accent, clean state colors
+    // --bg: #0b0e14, --panel: #141a24, --line: #232c3b, --txt: #d8e2f0, --dim: #7b8aa3, --accent: #6ee7ff
+
+    object Night {
+        // Surfaces - Deep navy/black, not purple void
+        val SURFACE_PRIMARY       = Color(0xFF0B0E14)  // --bg: Almost black, cool blue undertone
+        val SURFACE_ELEVATED      = Color(0xFF141A24)  // --panel: Dark navy cards
+        val SURFACE_OVERLAY       = Color(0xFF0F131A)  // Modals/overlays - slightly lighter than bg
+        val SURFACE_HOVER         = Color(0xFF1A2230)  // Hover state for cards
+
+        // Content - Cool white, not warm
+        val CONTENT_PRIMARY       = Color(0xFFD8E2F0)  // --txt: Cool white
+        val CONTENT_SECONDARY     = Color(0xFF7B8AA3)  // --dim: Muted blue-gray
+        val CONTENT_MUTED         = Color(0xFF5A6B85)  // Even more muted
+
+        // Brand - Gold becomes warmer amber in dark (lantern light)
+        val HEIMDALL_GOLD         = Color(0xFFF5C842)  // Warmer gold for dark
+        val HEIMDALL_GOLD_DIM     = Color(0xFFD4A82A)
+        val HEIMDALL_GOLD_DEEP    = Color(0xFFB8901A)
+
+        // Accent - Bright cyan (mockup's --accent: #6ee7ff)
+        val ACCENT_CYAN           = Color(0xFF6EE7FF)  // Primary accent - bright cyan
+        val ACCENT_CYAN_DIM       = Color(0xFF4DD0E8)
+        val ACCENT_CYAN_GLOW      = Color(0xFF6EE7FF)  // For glow effects
+
+        // Bifrost - Recalibrated for dark
+        val BIFROST_FIRE          = Color(0xFFFF6B4A)  // Coral-orange for destructive (not primary action)
+        val BIFROST_FIRE_GLOW     = Color(0xFFFF5A3A)
+        val BIFROST_EMBER         = Color(0xFFFF4444)  // Error - coral red
+        val BIFROST_AETHER        = Color(0xFF6EE7FF)  // Cyan - navigation, transit (matches accent)
+        val BIFROST_AETHER_DIM    = Color(0xFF4DD0E8)
+        val BIFROST_AETHER_DEEP   = Color(0xFF3ABBC8)
+        val BIFROST_VOID          = Color(0xFF0B0E14)  // Same as surface primary
+        val BIFROST_VOID_RISE     = Color(0xFF141A24)  // Same as surface elevated
+        val BIFROST_VOID_GLIMMER  = Color(0xFF1E2A3A)  // Subtle glimmer
+
+        // Threshold - Recalibrated
+        val THRESHOLD_GLINT       = Color(0xFF6EE7FF)  // Focus rings - cyan
+        val THRESHOLD_PULSE       = Color(0xFF5AA9FF)  // Working - bright blue (mockup --working)
+        val THRESHOLD_HARMONY     = Color(0xFF5FD38D)  // Done - emerald (mockup --done)
+        val THRESHOLD_WARNING     = Color(0xFFFFB454)  // Waiting - amber (mockup --waiting)
+
+        // Dividers - Subtle slate
+        val DIVIDER_SUBTLE        = Color(0xFF232C3B)  // --line
+        val DIVIDER_STRONG        = Color(0xFF2D3A4D)
+
+        // Shadows - Cool, not gold-tinted
+        val SHADOW_UMBRA          = Color(0xFF000000)  // Pure black umbra
+        val SHADOW_PENUMBRA       = Color(0xFF0B0E14)  // BG color for penumbra
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MATERIAL3 COLOR SCHEME MAPPING
+// ═══════════════════════════════════════════════════════════════════════════
+
+fun heimdallLightColorScheme(): ColorScheme = ColorScheme(
+    // Primary — The Bridge's Fire (action, crossing)
+    primary = HeimdallColors.BIFROST_FIRE,
+    onPrimary = HeimdallColors.CONTENT_ON_DARK,
+    primaryContainer = HeimdallColors.BIFROST_FIRE_GLOW,
+    onPrimaryContainer = HeimdallColors.CONTENT_ON_DARK,
+
+    // Secondary — Heimdall's Ice (clarity, focus, secondary actions)
+    secondary = HeimdallColors.HEIMDALL_ICE_DEEP,
+    onSecondary = HeimdallColors.CONTENT_ON_DARK,
+    secondaryContainer = HeimdallColors.HEIMDALL_ICE,
+    onSecondaryContainer = HeimdallColors.CONTENT_PRIMARY,
+
+    // Tertiary — Heimdall's Gold (brand, selection, warning)
+    tertiary = HeimdallColors.HEIMDALL_GOLD,
+    onTertiary = HeimdallColors.CONTENT_ON_GOLD,
+    tertiaryContainer = HeimdallColors.HEIMDALL_GOLD_DIM,
+    onTertiaryContainer = HeimdallColors.CONTENT_ON_GOLD,
+
+    // Error — Bifrost Ember (destructive, bridge broken)
+    error = HeimdallColors.BIFROST_EMBER,
+    onError = HeimdallColors.CONTENT_ON_DARK,
+    errorContainer = HeimdallColors.BIFROST_FIRE_GLOW,
+    onErrorContainer = HeimdallColors.CONTENT_ON_DARK,
+
+    // Surface — Watchtower clarity
+    surface = HeimdallColors.SURFACE_PRIMARY,
+    onSurface = HeimdallColors.CONTENT_PRIMARY,
+    surfaceContainer = HeimdallColors.SURFACE_ELEVATED,
+    onSurfaceVariant = HeimdallColors.CONTENT_SECONDARY,
+    surfaceContainerLow = HeimdallColors.HEIMDALL_PEARL,
+    surfaceContainerLowest = HeimdallColors.HEIMDALL_WHITE,
+    surfaceContainerHigh = HeimdallColors.HEIMDALL_MIST,
+    surfaceContainerHighest = HeimdallColors.BIFROST_AETHER_DIM,
+    surfaceBright = HeimdallColors.HEIMDALL_WHITE,
+    surfaceDim = HeimdallColors.HEIMDALL_PEARL,
+
+    // Inverse
+    inverseSurface = HeimdallColors.BIFROST_VOID,
+    inverseOnSurface = HeimdallColors.CONTENT_ON_DARK,
+    inversePrimary = HeimdallColors.BIFROST_FIRE,
+
+    // Outline
+    outline = HeimdallColors.DIVIDER_STRONG,
+    outlineVariant = HeimdallColors.DIVIDER_SUBTLE,
+
+    // Shadow / Scrim
+    shadow = Color.Black,
+    scrim = Color.Black,
+
+    // Surface tint (Material3 dynamic color)
+    surfaceTint = HeimdallColors.BIFROST_FIRE,
+)
+
+fun heimdallDarkColorScheme(): ColorScheme = ColorScheme(
+    // Primary — Fire burns brighter in dark
+    primary = HeimdallColors.Night.BIFROST_FIRE,
+    onPrimary = HeimdallColors.CONTENT_ON_DARK,
+    primaryContainer = HeimdallColors.BIFROST_EMBER,
+    onPrimaryContainer = HeimdallColors.CONTENT_ON_DARK,
+
+    // Secondary — Aether shimmers in void
+    secondary = HeimdallColors.Night.BIFROST_AETHER,
+    onSecondary = HeimdallColors.CONTENT_ON_DARK,
+    secondaryContainer = HeimdallColors.BIFROST_AETHER_DEEP,
+    onSecondaryContainer = HeimdallColors.CONTENT_ON_DARK,
+
+    // Tertiary — Lantern gold
+    tertiary = HeimdallColors.Night.HEIMDALL_GOLD,
+    onTertiary = HeimdallColors.CONTENT_ON_GOLD,
+    tertiaryContainer = HeimdallColors.Night.HEIMDALL_GOLD_DIM,
+    onTertiaryContainer = HeimdallColors.CONTENT_ON_GOLD,
+
+    // Error
+    error = HeimdallColors.BIFROST_EMBER,
+    onError = HeimdallColors.CONTENT_ON_DARK,
+    errorContainer = HeimdallColors.BIFROST_FIRE,
+    onErrorContainer = HeimdallColors.CONTENT_ON_DARK,
+
+    // Surface — Void depths
+    surface = HeimdallColors.Night.SURFACE_PRIMARY,
+    onSurface = HeimdallColors.Night.CONTENT_PRIMARY,
+    surfaceContainer = HeimdallColors.Night.SURFACE_ELEVATED,
+    onSurfaceVariant = HeimdallColors.Night.CONTENT_SECONDARY,
+    surfaceContainerLow = HeimdallColors.BIFROST_VOID_RISE,
+    surfaceContainerLowest = HeimdallColors.BIFROST_VOID,
+    surfaceContainerHigh = HeimdallColors.BIFROST_VOID_RISE.copy(alpha = 0.9f),
+    surfaceContainerHighest = HeimdallColors.BIFROST_VOID_GLIMMER.copy(alpha = 0.3f),
+    surfaceBright = HeimdallColors.BIFROST_VOID_RISE,
+    surfaceDim = HeimdallColors.BIFROST_VOID,
+
+    // Inverse
+    inverseSurface = HeimdallColors.HEIMDALL_WHITE,
+    inverseOnSurface = HeimdallColors.CONTENT_PRIMARY,
+    inversePrimary = HeimdallColors.BIFROST_FIRE,
+
+    // Outline
+    outline = HeimdallColors.Night.DIVIDER_STRONG,
+    outlineVariant = HeimdallColors.Night.DIVIDER_SUBTLE,
+
+    // Shadow / Scrim
+    shadow = Color.Black,
+    scrim = Color.Black,
+
+    surfaceTint = HeimdallColors.Night.BIFROST_FIRE,
+)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TYPOGRAPHY — IBM Plex Family
+// ═══════════════════════════════════════════════════════════════════════════
+
+object HeimdallTypography {
+
+    // Font families (to be loaded via Google Fonts or bundled)
+    val FONT_PRIMARY = FontFamily.Default // Placeholder — replace with IBM Plex Sans
+    val FONT_DISPLAY = FontFamily.Default // Placeholder — replace with IBM Plex Serif
+    val FONT_MONO = FontFamily.Monospace  // Placeholder — replace with IBM Plex Mono
+
+    // ─── Display (Serif — for named things: projects, sessions) ───
+
+    val displayLarge = TextStyle(
+        fontFamily = FONT_DISPLAY,
+        fontSize = 32.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = -0.5.sp,
+        lineHeight = 40.sp
+    )
+
+    val displayMedium = TextStyle(
+        fontFamily = FONT_DISPLAY,
+        fontSize = 24.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = -0.25.sp,
+        lineHeight = 32.sp
+    )
+
+    val displaySmall = TextStyle(
+        fontFamily = FONT_DISPLAY,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 28.sp
+    )
+
+    // ─── Headline (Sans — screen titles, card headers) ───
+
+    val headlineLarge = TextStyle(
+        fontFamily = FONT_PRIMARY,
+        fontSize = 22.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 28.sp
+    )
+
+    val headlineMedium = TextStyle(
+        fontFamily = FONT_PRIMARY,
+        fontSize = 18.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 24.sp
+    )
+
+    val headlineSmall = TextStyle(
+        fontFamily = FONT_PRIMARY,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 22.sp
+    )
+
+    // ─── Body (Sans — primary reading) ───
+
+    val bodyLarge = TextStyle(
+        fontFamily = FONT_PRIMARY,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Normal,
+        lineHeight = 24.sp
+    )
+
+    val bodyMedium = TextStyle(
+        fontFamily = FONT_PRIMARY,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Normal,
+        lineHeight = 20.sp
+    )
+
+    val bodySmall = TextStyle(
+        fontFamily = FONT_PRIMARY,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Normal,
+        lineHeight = 18.sp
+    )
+
+    // ─── Label (Sans — buttons, tabs, chips) ───
+
+    val labelLarge = TextStyle(
+        fontFamily = FONT_PRIMARY,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.1.sp,
+        lineHeight = 20.sp
+    )
+
+    val labelMedium = TextStyle(
+        fontFamily = FONT_PRIMARY,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.5.sp,
+        lineHeight = 16.sp
+    )
+
+    val labelSmall = TextStyle(
+        fontFamily = FONT_PRIMARY,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.5.sp,
+        lineHeight = 14.sp
+    )
+
+    // ─── Mono (Monospace — IDs, tokens, code) ───
+
+    val monoLarge = TextStyle(
+        fontFamily = FONT_MONO,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Normal,
+        lineHeight = 20.sp
+    )
+
+    val monoMedium = TextStyle(
+        fontFamily = FONT_MONO,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Normal,
+        lineHeight = 16.sp
+    )
+
+    val monoSmall = TextStyle(
+        fontFamily = FONT_MONO,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Normal,
+        lineHeight = 14.sp
+    )
+
+    // ─── Material3 Typography Mapping ───
+
+    val materialTypography = Typography(
+        displayLarge = displayLarge,
+        displayMedium = displayMedium,
+        displaySmall = displaySmall,
+        headlineLarge = headlineLarge,
+        headlineMedium = headlineMedium,
+        headlineSmall = headlineSmall,
+        titleLarge = headlineMedium,
+        titleMedium = headlineSmall,
+        titleSmall = labelLarge,
+        bodyLarge = bodyLarge,
+        bodyMedium = bodyMedium,
+        bodySmall = bodySmall,
+        labelLarge = labelLarge,
+        labelMedium = labelMedium,
+        labelSmall = labelSmall,
+    )
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SHAPES — Rounded precision
+// ═══════════════════════════════════════════════════════════════════════════
+
+object HeimdallShapes {
+    import androidx.compose.material3.Shapes
+    import androidx.compose.ui.graphics.CornerBasedShape
+    import androidx.compose.ui.graphics.RoundedCornerShape
+    import androidx.compose.ui.unit.dp
+
+    val shapes = Shapes(
+        extraSmall = RoundedCornerShape(4.dp),   // Chips, small badges
+        small = RoundedCornerShape(8.dp),        // Buttons, FAB
+        medium = RoundedCornerShape(12.dp),      // Cards, dialogs
+        large = RoundedCornerShape(16.dp),       // Modals, sheets
+        extraLarge = RoundedCornerShape(28.dp),  // Pill buttons, nav bar
+    )
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SPACING & LAYOUT TOKENS
+// ═══════════════════════════════════════════════════════════════════════════
+
+object HeimdallSpacing {
+    import androidx.compose.ui.unit.dp
+
+    val BASE = 4.dp
+    val NONE = 0.dp
+    val XS = BASE * 1   // 4dp
+    val SM = BASE * 2   // 8dp
+    val MD = BASE * 3   // 12dp
+    val LG = BASE * 4   // 16dp
+    val XL = BASE * 6   // 24dp
+    val XXL = BASE * 8  // 32dp
+
+    // Semantic
+    val ICON_GAP = XS
+    val CONTENT_PADDING = MD
+    val SECTION_GAP = LG
+    val SCREEN_MARGIN = LG
+    val CARD_PADDING = MD
+    val LIST_ITEM_GAP = SM
+    val BUTTON_PADDING_H = LG
+    val BUTTON_PADDING_V = SM
+}
+
+object HeimdallLayout {
+    import androidx.compose.ui.unit.dp
+
+    // AYN Thor dual-screen (portrait)
+    val SCREEN_WIDTH = 1080.dp
+    val SCREEN_HEIGHT = 1920.dp
+    val HINGE_GAP = 12.dp
+
+    // Top Screen (Himinbjörg)
+    val TOP_HEADER_HEIGHT = 72.dp
+    val TOP_STATUS_BAR = 24.dp
+
+    // Bottom Screen (Bifrost)
+    val BOTTOM_NAV_HEIGHT = 64.dp
+    val BOTTOM_HINT_BAR = 48.dp
+
+    // Transitions
+    val FOCUS_TO_ACTION_TRANSITION = 300
+    val ACTION_TO_FOCUS_RETURN = 250
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MOTION TOKENS
+// ═══════════════════════════════════════════════════════════════════════════
+
+object HeimdallMotion {
+    import androidx.compose.animation.core.tween
+    import androidx.compose.animation.core.spring
+    import androidx.compose.animation.core.Easing
+    import androidx.compose.ui.unit.ms
+
+    val INSTANT = 0
+    val SNAP = 80
+    val QUICK = 150
+    val STANDARD = 250
+    val SLOW = 400
+    val AMBIENT = 8000
+
+    // Easings
+    val EASE_SNAP = Easing(0.4f, 0.0f, 0.2f, 1.0f)
+    val EASE_CROSSING = Easing(0.25f, 0.46f, 0.45f, 0.94f)
+    val EASE_FINALITY = Easing(0.55f, 0.06f, 0.68f, 0.19f)
+    val EASE_PULSE = Easing(0.4f, 0.0f, 0.6f, 1.0f)
+
+    // Animation specs
+    val snap = tween(SNAP, easing = EASE_SNAP)
+    val quick = tween(QUICK, easing = EASE_SNAP)
+    val crossing = tween(STANDARD, easing = EASE_CROSSING)
+    val finality = tween(QUICK, easing = EASE_FINALITY)
+    val pulse = tween(2000, easing = EASE_PULSE)
+    val ambient = tween(AMBIENT, easing = Easing.Linear)
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// COMPOSITION LOCALS — Theme access in composables
+// ═══════════════════════════════════════════════════════════════════════════
+
+data class HeimdallTokens(
+    val colors: HeimdallColorTokens,
+    val typography: Typography = HeimdallTypography.materialTypography,
+    val shapes: Shapes = HeimdallShapes.shapes,
+    val spacing: HeimdallSpacing.type = HeimdallSpacing,
+    val layout: HeimdallLayout.type = HeimdallLayout,
+    val motion: HeimdallMotion.type = HeimdallMotion,
+)
+
+data class HeimdallColorTokens(
+    // Surfaces
+    val surfacePrimary: Color,
+    val surfaceElevated: Color,
+    val surfaceOverlay: Color,
+    val surfaceDeep: Color,
+
+    // Content
+    val contentPrimary: Color,
+    val contentSecondary: Color,
+    val contentOnDark: Color,
+    val contentOnGold: Color,
+
+    // Interactive
+    val interactPrimary: Color,
+    val interactSecondary: Color,
+    val interactTertiary: Color,
+    val interactDestructive: Color,
+
+    // State
+    val stateIdle: Color,
+    val stateWorking: Color,
+    val stateWaiting: Color,
+    val stateDone: Color,
+    val stateError: Color,
+
+    // Focus
+    val focusRing: Color,
+    val focusRingInset: Color,
+
+    // Dividers
+    val dividerSubtle: Color,
+    val dividerStrong: Color,
+
+    // Raw palette access
+    val heimdallWhite: Color,
+    val heimdallGold: Color,
+    val heimdallGoldDim: Color,
+    val heimdallGoldDeep: Color,
+    val heimdallAmber: Color,
+    val heimdallIce: Color,
+    val heimdallIceDeep: Color,
+    val bifrostFire: Color,
+    val bifrostFireGlow: Color,
+    val bifrostEmber: Color,
+    val bifrostAether: Color,
+    val bifrostAetherDim: Color,
+    val bifrostAetherDeep: Color,
+    val bifrostVoid: Color,
+    val bifrostVoidRise: Color,
+    val bifrostVoidGlimmer: Color,
+    val thresholdGlint: Color,
+    val thresholdPulse: Color,
+    val thresholdHarmony: Color,
+)
+
+object HeimdallTokens {
+    fun day(): HeimdallTokens = HeimdallTokens(
+        colors = HeimdallColorTokens(
+            surfacePrimary = HeimdallColors.SURFACE_PRIMARY,
+            surfaceElevated = HeimdallColors.SURFACE_ELEVATED,
+            surfaceOverlay = HeimdallColors.SURFACE_OVERLAY,
+            surfaceDeep = HeimdallColors.SURFACE_DEEP,
+            contentPrimary = HeimdallColors.CONTENT_PRIMARY,
+            contentSecondary = HeimdallColors.CONTENT_SECONDARY,
+            contentOnDark = HeimdallColors.CONTENT_ON_DARK,
+            contentOnGold = HeimdallColors.CONTENT_ON_GOLD,
+            interactPrimary = HeimdallColors.INTERACT_PRIMARY,
+            interactSecondary = HeimdallColors.INTERACT_SECONDARY,
+            interactTertiary = HeimdallColors.INTERACT_TERTIARY,
+            interactDestructive = HeimdallColors.INTERACT_DESTRUCTIVE,
+            stateIdle = HeimdallColors.STATE_IDLE,
+            stateWorking = HeimdallColors.STATE_WORKING,
+            stateWaiting = HeimdallColors.STATE_WAITING,
+            stateDone = HeimdallColors.STATE_DONE,
+            stateError = HeimdallColors.STATE_ERROR,
+            focusRing = HeimdallColors.FOCUS_RING,
+            focusRingInset = HeimdallColors.FOCUS_RING_INSET,
+            dividerSubtle = HeimdallColors.DIVIDER_SUBTLE,
+            dividerStrong = HeimdallColors.DIVIDER_STRONG,
+            heimdallWhite = HeimdallColors.HEIMDALL_WHITE,
+            heimdallGold = HeimdallColors.HEIMDALL_GOLD,
+            heimdallGoldDim = HeimdallColors.HEIMDALL_GOLD_DIM,
+            heimdallGoldDeep = HeimdallColors.HEIMDALL_GOLD_DEEP,
+            heimdallAmber = HeimdallColors.HEIMDALL_AMBER,
+            heimdallIce = HeimdallColors.HEIMDALL_ICE,
+            heimdallIceDeep = HeimdallColors.HEIMDALL_ICE_DEEP,
+            bifrostFire = HeimdallColors.BIFROST_FIRE,
+            bifrostFireGlow = HeimdallColors.BIFROST_FIRE_GLOW,
+            bifrostEmber = HeimdallColors.BIFROST_EMBER,
+            bifrostAether = HeimdallColors.BIFROST_AETHER,
+            bifrostAetherDim = HeimdallColors.BIFROST_AETHER_DIM,
+            bifrostAetherDeep = HeimdallColors.BIFROST_AETHER_DEEP,
+            bifrostVoid = HeimdallColors.BIFROST_VOID,
+            bifrostVoidRise = HeimdallColors.BIFROST_VOID_RISE,
+            bifrostVoidGlimmer = HeimdallColors.BIFROST_VOID_GLIMMER,
+            thresholdGlint = HeimdallColors.THRESHOLD_GLINT,
+            thresholdPulse = HeimdallColors.THRESHOLD_PULSE,
+            thresholdHarmony = HeimdallColors.THRESHOLD_HARMONY,
+        )
+    )
+
+    fun night(): HeimdallTokens = HeimdallTokens(
+        colors = HeimdallColorTokens(
+            surfacePrimary = HeimdallColors.Night.SURFACE_PRIMARY,
+            surfaceElevated = HeimdallColors.Night.SURFACE_ELEVATED,
+            surfaceOverlay = HeimdallColors.Night.SURFACE_OVERLAY,
+            surfaceDeep = HeimdallColors.Night.SURFACE_PRIMARY,
+            contentPrimary = HeimdallColors.Night.CONTENT_PRIMARY,
+            contentSecondary = HeimdallColors.Night.CONTENT_SECONDARY,
+            contentOnDark = HeimdallColors.Night.CONTENT_PRIMARY,
+            contentOnGold = HeimdallColors.Night.HEIMDALL_GOLD_DEEP,
+            interactPrimary = HeimdallColors.Night.BIFROST_AETHER,      // Cyan for primary actions
+            interactSecondary = HeimdallColors.Night.HEIMDALL_GOLD,    // Gold for secondary
+            interactTertiary = HeimdallColors.Night.ACCENT_CYAN,       // Cyan for tertiary
+            interactDestructive = HeimdallColors.Night.BIFROST_EMBER,  // Coral red for destructive
+            stateIdle = HeimdallColors.Night.CONTENT_SECONDARY,        // Dim blue-gray
+            stateWorking = HeimdallColors.Night.THRESHOLD_PULSE,       // Bright blue
+            stateWaiting = HeimdallColors.Night.THRESHOLD_WARNING,     // Amber
+            stateDone = HeimdallColors.Night.THRESHOLD_HARMONY,        // Emerald
+            stateError = HeimdallColors.Night.BIFROST_EMBER,           // Coral red
+            focusRing = HeimdallColors.Night.THRESHOLD_GLINT,          // Cyan
+            focusRingInset = HeimdallColors.Night.ACCENT_CYAN,         // Cyan
+            dividerSubtle = HeimdallColors.Night.DIVIDER_SUBTLE,       // Slate
+            dividerStrong = HeimdallColors.Night.DIVIDER_STRONG,       // Stronger slate
+            heimdallWhite = HeimdallColors.HEIMDALL_WHITE,
+            heimdallGold = HeimdallColors.Night.HEIMDALL_GOLD,
+            heimdallGoldDim = HeimdallColors.Night.HEIMDALL_GOLD_DIM,
+            heimdallGoldDeep = HeimdallColors.Night.HEIMDALL_GOLD_DEEP,
+            heimdallAmber = HeimdallColors.HEIMDALL_AMBER,
+            heimdallIce = HeimdallColors.HEIMDALL_ICE,
+            heimdallIceDeep = HeimdallColors.HEIMDALL_ICE_DEEP,
+            bifrostFire = HeimdallColors.Night.BIFROST_FIRE,
+            bifrostFireGlow = HeimdallColors.Night.BIFROST_FIRE_GLOW,
+            bifrostEmber = HeimdallColors.Night.BIFROST_EMBER,
+            bifrostAether = HeimdallColors.Night.BIFROST_AETHER,
+            bifrostAetherDim = HeimdallColors.Night.BIFROST_AETHER_DIM,
+            bifrostAetherDeep = HeimdallColors.Night.BIFROST_AETHER_DEEP,
+            bifrostVoid = HeimdallColors.Night.BIFROST_VOID,
+            bifrostVoidRise = HeimdallColors.Night.BIFROST_VOID_RISE,
+            bifrostVoidGlimmer = HeimdallColors.Night.BIFROST_VOID_GLIMMER,
+            thresholdGlint = HeimdallColors.Night.THRESHOLD_GLINT,
+            thresholdPulse = HeimdallColors.Night.THRESHOLD_PULSE,
+            thresholdHarmony = HeimdallColors.Night.THRESHOLD_HARMONY,
+        )
+    )
+}
+
+val LocalHeimdallTokens = staticCompositionLocalOf<HeimdallTokens> {
+    HeimdallTokens.day()
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CONVENIENCE EXTENSIONS
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+fun heimdallTokens(): HeimdallTokens = LocalHeimdallTokens.current
+
+@Composable
+fun heimdallColors(): HeimdallColorTokens = LocalHeimdallTokens.current.colors
+
+@Composable
+fun statusColor(status: SessionStatus): Color {
+    val colors = heimdallColors()
+    return when (status) {
+        SessionStatus.Idle -> colors.stateIdle
+        SessionStatus.Working -> colors.stateWorking
+        SessionStatus.Waiting -> colors.stateWaiting
+        SessionStatus.Done -> colors.stateDone
+        SessionStatus.Error -> colors.stateError
+    }
+}
+
+enum class SessionStatus { Idle, Working, Waiting, Done, Error }

@@ -1,0 +1,363 @@
+/*
+ * Heimdall Theme — Main Entry Point
+ * Mythologically-grounded UI theme for the AYN Thor dual-screen companion app.
+ */
+
+package com.hazm8.heimdall.ui.theme
+
+import android.app.Activity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.isInDarkTheme
+import com.hazm8.heimdall.ui.theme.HeimdallColors.Night
+
+// ═══════════════════════════════════════════════════════════════════════════
+// THEME ENTRY POINT
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+fun HeimdallTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit
+) {
+    val colorScheme = if (darkTheme) heimdallDarkColorScheme() else heimdallLightColorScheme()
+    val tokens = if (darkTheme) HeimdallTokens.night() else HeimdallTokens.day()
+
+    CompositionLocalProvider(
+        LocalHeimdallTokens provides tokens,
+        LocalContentColor provides colorScheme.onSurface,
+        LocalContentAlpha provides androidx.compose.material3.ContentAlpha.high,
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = tokens.typography,
+            shapes = tokens.shapes,
+            content = content
+        )
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// COLOR SCHEME FACTORIES
+// ═══════════════════════════════════════════════════════════════════════════
+
+private fun heimdallLightColorScheme() = lightColorScheme(
+    // Primary — Bifrost Fire (action, crossing the bridge)
+    primary = HeimdallColors.BIFROST_FIRE,
+    onPrimary = HeimdallColors.CONTENT_ON_DARK,
+    primaryContainer = HeimdallColors.BIFROST_FIRE_GLOW,
+    onPrimaryContainer = HeimdallColors.CONTENT_ON_DARK,
+
+    // Secondary — Heimdall Ice (clarity, focus)
+    secondary = HeimdallColors.HEIMDALL_ICE_DEEP,
+    onSecondary = HeimdallColors.CONTENT_ON_DARK,
+    secondaryContainer = HeimdallColors.HEIMDALL_ICE,
+    onSecondaryContainer = HeimdallColors.CONTENT_PRIMARY,
+
+    // Tertiary — Heimdall Gold (brand, selection)
+    tertiary = HeimdallColors.HEIMDALL_GOLD,
+    onTertiary = HeimdallColors.CONTENT_ON_GOLD,
+    tertiaryContainer = HeimdallColors.HEIMDALL_GOLD_DIM,
+    onTertiaryContainer = HeimdallColors.CONTENT_ON_GOLD,
+
+    // Error — Bifrost Ember
+    error = HeimdallColors.BIFROST_EMBER,
+    onError = HeimdallColors.CONTENT_ON_DARK,
+    errorContainer = HeimdallColors.BIFROST_FIRE_GLOW,
+    onErrorContainer = HeimdallColors.CONTENT_ON_DARK,
+
+    // Surface — Watchtower
+    surface = HeimdallColors.SURFACE_PRIMARY,
+    onSurface = HeimdallColors.CONTENT_PRIMARY,
+    surfaceContainer = HeimdallColors.SURFACE_ELEVATED,
+    onSurfaceVariant = HeimdallColors.CONTENT_SECONDARY,
+    surfaceContainerLow = HeimdallColors.HEIMDALL_PEARL,
+    surfaceContainerLowest = HeimdallColors.HEIMDALL_WHITE,
+    surfaceContainerHigh = HeimdallColors.HEIMDALL_MIST,
+    surfaceContainerHighest = HeimdallColors.BIFROST_AETHER_DIM,
+    surfaceBright = HeimdallColors.HEIMDALL_WHITE,
+    surfaceDim = HeimdallColors.HEIMDALL_PEARL,
+
+    // Inverse
+    inverseSurface = HeimdallColors.BIFROST_VOID,
+    inverseOnSurface = HeimdallColors.CONTENT_ON_DARK,
+    inversePrimary = HeimdallColors.BIFROST_FIRE,
+
+    // Outline
+    outline = HeimdallColors.DIVIDER_STRONG,
+    outlineVariant = HeimdallColors.DIVIDER_SUBTLE,
+
+    // Shadow
+    shadow = Color.Black,
+    scrim = Color.Black,
+
+    surfaceTint = HeimdallColors.BIFROST_FIRE,
+)
+
+private fun heimdallDarkColorScheme() = darkColorScheme(
+    // Primary — Cyan accent (mockup's --accent: #6ee7ff)
+    primary = HeimdallColors.Night.ACCENT_CYAN,
+    onPrimary = Color.Black,
+    primaryContainer = HeimdallColors.Night.ACCENT_CYAN_DIM,
+    onPrimaryContainer = Color.Black,
+
+    // Secondary — Gold (lantern light)
+    secondary = HeimdallColors.Night.HEIMDALL_GOLD,
+    onSecondary = Color.Black,
+    secondaryContainer = HeimdallColors.Night.HEIMDALL_GOLD_DIM,
+    onSecondaryContainer = Color.Black,
+
+    // Tertiary — Cyan for navigation/transit
+    tertiary = HeimdallColors.Night.ACCENT_CYAN,
+    onTertiary = Color.Black,
+    tertiaryContainer = HeimdallColors.Night.ACCENT_CYAN_DIM,
+    onTertiaryContainer = Color.Black,
+
+    // Error — Coral red (mockup's --error: #ff6b6b)
+    error = HeimdallColors.Night.BIFROST_EMBER,
+    onError = Color.White,
+    errorContainer = HeimdallColors.Night.BIFROST_FIRE,
+    onErrorContainer = Color.White,
+
+    // Surface — Deep navy/black
+    surface = HeimdallColors.Night.SURFACE_PRIMARY,
+    onSurface = HeimdallColors.Night.CONTENT_PRIMARY,
+    surfaceContainer = HeimdallColors.Night.SURFACE_ELEVATED,
+    onSurfaceVariant = HeimdallColors.Night.CONTENT_SECONDARY,
+    surfaceContainerLow = HeimdallColors.Night.SURFACE_PRIMARY,
+    surfaceContainerLowest = HeimdallColors.Night.SURFACE_PRIMARY,
+    surfaceContainerHigh = HeimdallColors.Night.SURFACE_ELEVATED,
+    surfaceContainerHighest = HeimdallColors.Night.SURFACE_HOVER,
+    surfaceBright = HeimdallColors.Night.SURFACE_ELEVATED,
+    surfaceDim = HeimdallColors.Night.SURFACE_PRIMARY,
+
+    // Inverse
+    inverseSurface = Color.White,
+    inverseOnSurface = Color.Black,
+    inversePrimary = HeimdallColors.Night.ACCENT_CYAN,
+
+    // Outline — Subtle slate
+    outline = HeimdallColors.Night.DIVIDER_STRONG,
+    outlineVariant = HeimdallColors.Night.DIVIDER_SUBTLE,
+
+    // Shadow
+    shadow = Color.Black,
+    scrim = Color.Black,
+
+    surfaceTint = HeimdallColors.Night.ACCENT_CYAN,
+)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PREVIEW HELPERS
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Preview(
+    name = "Heimdall Light",
+    showBackground = true,
+    backgroundColor = 0xFFFFFFFF,
+    device = "phone",
+    group = "Heimdall Theme"
+)
+@Composable
+fun HeimdallThemeLightPreview() {
+    HeimdallTheme(darkTheme = false) {
+        ThemePreviewContent()
+    }
+}
+
+@Preview(
+    name = "Heimdall Dark",
+    showBackground = true,
+    backgroundColor = 0xFF2D1B4D,
+    device = "phone",
+    group = "Heimdall Theme"
+)
+@Composable
+fun HeimdallThemeDarkPreview() {
+    HeimdallTheme(darkTheme = true) {
+        ThemePreviewContent()
+    }
+}
+
+@Composable
+private fun ThemePreviewContent() {
+    import androidx.compose.foundation.layout.Arrangement
+    import androidx.compose.foundation.layout.Column
+    import androidx.compose.foundation.layout.PaddingValues
+    import androidx.compose.foundation.layout.fillMaxWidth
+    import androidx.compose.foundation.layout.padding
+    import androidx.compose.foundation.layout.size
+    import androidx.compose.material3.Button
+    import androidx.compose.material3.Card
+    import androidx.compose.material3.Text
+    import androidx.compose.runtime.Composable
+    import androidx.compose.ui.Alignment
+    import androidx.compose.ui.Modifier
+    import androidx.compose.ui.graphics.Color
+    import androidx.compose.ui.text.font.FontWeight
+    import androidx.compose.ui.unit.dp
+    import androidx.compose.ui.unit.sp
+
+    val tokens = heimdallTokens()
+    val colors = tokens.colors
+    val spacing = tokens.spacing
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(spacing.SCREEN_MARGIN),
+        verticalArrangement = Arrangement.spacedBy(spacing.SECTION_GAP),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Palette swatches
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(spacing.SM)
+        ) {
+            Text("Heimdall Palette", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            PaletteRow("Watchtower", listOf(
+                colors.heimdallWhite to "White",
+                colors.heimdallPearl to "Pearl",
+                colors.heimdallMist to "Mist",
+            ))
+            PaletteRow("Gold", listOf(
+                colors.heimdallGold to "Gold",
+                colors.heimdallGoldDim to "Gold Dim",
+                colors.heimdallGoldDeep to "Gold Deep",
+                colors.heimdallAmber to "Amber",
+            ))
+            PaletteRow("Ice", listOf(
+                colors.heimdallIce to "Ice",
+                colors.heimdallIceDeep to "Ice Deep",
+            ))
+            PaletteRow("Bridge", listOf(
+                colors.bifrostFire to "Fire",
+                colors.bifrostFireGlow to "Fire Glow",
+                colors.bifrostEmber to "Ember",
+                colors.bifrostAether to "Aether",
+                colors.bifrostAetherDim to "Aether Dim",
+                colors.bifrostVoid to "Void",
+                colors.bifrostVoidRise to "Void Rise",
+            ))
+            PaletteRow("Threshold", listOf(
+                colors.thresholdGlint to "Glint",
+                colors.thresholdPulse to "Pulse",
+                colors.thresholdHarmony to "Harmony",
+            ))
+        }
+
+        // State colors
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(spacing.SM)
+        ) {
+            Text("Session States", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            PaletteRow("States", listOf(
+                colors.stateIdle to "Idle",
+                colors.stateWorking to "Working",
+                colors.stateWaiting to "Waiting",
+                colors.stateDone to "Done",
+                colors.stateError to "Error",
+            ))
+        }
+
+        // Buttons
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(spacing.SM),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("Interactive", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.SM),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Button(onClick = {}, colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.interactPrimary,
+                    contentColor = colors.contentOnDark
+                )) { Text("⚔ Approve", style = tokens.typography.labelLarge) }
+                Button(onClick = {}, colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.surfaceElevated,
+                    contentColor = colors.interactDestructive
+                )) { Text("🛡 Deny", style = tokens.typography.labelLarge) }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.SM),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Button(onClick = {}, colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.interactSecondary,
+                    contentColor = colors.contentOnDark
+                )) { Text("📝 Prompt", style = tokens.typography.labelLarge) }
+                Button(onClick = {}, colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.bifrostAether,
+                    contentColor = colors.contentOnDark
+                )) { Text("🧭 Navigate", style = tokens.typography.labelLarge) }
+            }
+        }
+
+        // Card example
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = colors.surfaceElevated
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(spacing.CARD_PADDING),
+                verticalArrangement = Arrangement.spacedBy(spacing.XS)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Session local-a1b2c3d4", style = tokens.typography.monoMedium)
+                    Text("● WORKING", style = tokens.typography.labelMedium.copy(color = colors.stateWorking))
+                }
+                Text("Building the goonchive archive...", style = tokens.typography.bodyMedium)
+                Text("Tool: terminal(command=\"./gradlew check\")", style = tokens.typography.monoSmall.copy(color = colors.contentSecondary))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaletteRow(label: String, colors: List<Pair<Color, String>>) {
+    import androidx.compose.foundation.layout.Row
+    import androidx.compose.foundation.layout.Arrangement
+    import androidx.compose.foundation.layout.size
+    import androidx.compose.foundation.layout.padding
+    import androidx.compose.foundation.layout.width
+    import androidx.compose.foundation.background
+    import androidx.compose.foundation.shape.RoundedCornerShape
+    import androidx.compose.material3.Text
+    import androidx.compose.runtime.Composable
+    import androidx.compose.ui.Alignment
+    import androidx.compose.ui.Modifier
+    import androidx.compose.ui.graphics.Color
+    import androidx.compose.ui.text.font.FontWeight
+    import androidx.compose.ui.unit.dp
+    import androidx.compose.ui.unit.sp
+
+    val spacing = HeimdallSpacing
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(spacing.XS),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, fontWeight = FontWeight.Medium, fontSize = 12.sp, modifier = Modifier.width(80.dp))
+        colors.forEach { (color, name) ->
+            Column(
+                modifier = Modifier
+                    .size(48.dp, 32.dp)
+                    .background(color, RoundedCornerShape(4.dp))
+            ) {
+                // Color swatch
+            }
+        }
+    }
+}

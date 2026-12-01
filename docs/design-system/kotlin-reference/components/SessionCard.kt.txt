@@ -1,0 +1,760 @@
+/*
+ * Heimdall Session Card Components
+ * Mythologically-grounded UI components for the AYN Thor dual-screen companion app.
+ */
+
+package com.hazm8.heimdall.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hazm8.heimdall.ui.theme.HeimdallColors
+import com.hazm8.heimdall.ui.theme.HeimdallSpacing
+import com.hazm8.heimdall.ui.theme.HeimdallTokens
+import com.hazm8.heimdall.ui.theme.LocalHeimdallTokens
+import com.hazm8.heimdall.ui.theme.SessionStatus
+import com.hazm8.heimdall.ui.theme.heimdallColors
+import com.hazm8.heimdall.ui.theme.heimdallTokens
+import com.hazm8.heimdall.ui.theme.statusColor
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SESSION CARD — Top Screen (Himinbjörg)
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+fun SessionCard(
+    session: SessionUiModel,
+    onFocusClick: () -> Unit,
+    onStopClick: () -> Unit,
+    onMoreClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isFocused: Boolean = false,
+) {
+    val tokens = heimdallTokens()
+    val colors = heimdallColors()
+    val spacing = tokens.spacing
+    val motion = tokens.motion
+
+    // Animate status color
+    val statusColor by animateColorAsState(
+        targetValue = statusColor(session.status),
+        animationSpec = tween(motion.snap)
+    )
+
+    // Pulse animation for active states
+    val pulseAlpha by remember { mutableStateOf(0.6f) }
+    // Note: In real implementation, use LaunchedEffect with Animatable for pulse
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = spacing.SCREEN_MARGIN, vertical = spacing.XS),
+        elevation = if (isFocused) CardDefaults.cardElevation(defaultElevation = 6.dp)
+        else CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = colors.surfaceElevated,
+            containerColor = if (isFocused) colors.surfaceElevated.copy(alpha = 1f) else colors.surfaceElevated
+        ),
+        onClick = onFocusClick
+    ) {
+        Column(
+            modifier = Modifier.padding(spacing.CARD_PADDING),
+            verticalArrangement = Arrangement.spacedBy(spacing.SM)
+        ) {
+            // Header row: Project + Time
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = session.projectName,
+                    style = tokens.typography.headlineSmall,
+                    color = colors.contentPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = session.timestamp,
+                    style = tokens.typography.labelSmall,
+                    color = colors.contentSecondary
+                )
+            }
+
+            // Divider
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(colors.dividerSubtle)
+            )
+
+            // Session ID + Status
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.XS)
+                ) {
+                    // Status indicator with pulse
+                    Box(
+                        modifier = Modifier.size(8.dp)
+                            .background(statusColor, RoundedCornerShape(4.dp))
+                    )
+                    Text(
+                        text = "Session: ${session.sessionId}",
+                        style = tokens.typography.monoMedium,
+                        color = colors.contentPrimary
+                    )
+                }
+                Text(
+                    text = session.status.displayName,
+                    style = tokens.typography.labelMedium.copy(color = statusColor),
+                    color = statusColor
+                )
+            }
+
+            // Prompt preview
+            Text(
+                text = session.promptPreview,
+                style = tokens.typography.bodyMedium,
+                color = colors.contentSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            // Divider
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(colors.dividerSubtle)
+            )
+
+            // Action buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.SM),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                ActionButton(
+                    text = "View",
+                    icon = null,
+                    onClick = onFocusClick,
+                    style = ActionButtonStyle.TERTIARY
+                )
+                ActionButton(
+                    text = "Focus",
+                    icon = null,
+                    onClick = onFocusClick,
+                    style = ActionButtonStyle.PRIMARY
+                )
+                ActionButton(
+                    text = "Stop",
+                    icon = null,
+                    onClick = onStopClick,
+                    style = ActionButtonStyle.DESTRUCTIVE
+                )
+                ActionButton(
+                    text = "More",
+                    icon = null,
+                    onClick = onMoreClick,
+                    style = ActionButtonStyle.TERTIARY
+                )
+            }
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// FOCUS MODE PANEL — Top Screen Expanded (Himinbjörg Inner Sanctum)
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+fun FocusModePanel(
+    session: SessionUiModel,
+    onClose: () -> Unit,
+    onSendPrompt: () -> Unit,
+    onApprove: () -> Unit,
+    onViewRaw: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = heimdallTokens()
+    val colors = heimdallColors()
+    val spacing = tokens.spacing
+
+    Column(
+        modifier = modifier.fillMaxWidth().padding(spacing.SCREEN_MARGIN),
+        verticalArrangement = Arrangement.spacedBy(spacing.LG)
+    ) {
+        // Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = session.projectName,
+                    style = tokens.typography.displaySmall,
+                    color = colors.contentPrimary
+                )
+                Text(
+                    text = "Session: ${session.sessionId}",
+                    style = tokens.typography.monoMedium,
+                    color = colors.contentSecondary
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.SM)
+            ) {
+                StatusBadge(status = session.status)
+                ActionButton(
+                    text = "Close",
+                    onClick = onClose,
+                    style = ActionButtonStyle.TERTIARY
+                )
+            }
+        )
+
+        // Conversation / Tool Output
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(vertical = spacing.MD),
+            verticalArrangement = Arrangement.spacedBy(spacing.MD)
+        ) {
+            session.conversationEntries.forEach { entry ->
+                ConversationEntry(entry = entry)
+            }
+        }
+
+        // Bottom actions
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.SM),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            ActionButton(
+                text = "Send Prompt",
+                onClick = onSendPrompt,
+                style = ActionButtonStyle.PRIMARY
+            )
+            if (session.status == SessionStatus.Waiting) {
+                ActionButton(
+                    text = "Approve",
+                    onClick = onApprove,
+                    style = ActionButtonStyle.APPROVE
+                )
+            }
+            ActionButton(
+                text = "View Raw",
+                onClick = onViewRaw,
+                style = ActionButtonStyle.TERTIARY
+            )
+        }
+    }
+}
+
+@Composable
+fun ConversationEntry(entry: ConversationEntryUiModel) {
+    val tokens = heimdallTokens()
+    val colors = heimdallColors()
+    val spacing = tokens.spacing
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(spacing.XS)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = entry.role.displayName,
+                style = tokens.typography.labelSmall.copy(
+                    color = when (entry.role) {
+                        ConversationRole.User -> colors.heimdallGold
+                        ConversationRole.Assistant -> colors.heimdallIceDeep
+                        ConversationRole.Tool -> colors.bifrostAether
+                        ConversationRole.Result -> colors.thresholdHarmony
+                    }
+                )
+            )
+            Text(
+                text = entry.timestamp,
+                style = tokens.typography.labelSmall,
+                color = colors.contentSecondary
+            )
+        )
+        Text(
+            text = entry.content,
+            style = if (entry.role == ConversationRole.Tool || entry.role == ConversationRole.Result) {
+                tokens.typography.monoSmall
+            } else {
+                tokens.typography.bodyMedium
+            },
+            color = colors.contentPrimary
+        )
+    }
+}
+
+enum class ConversationRole { User, Assistant, Tool, Result }
+
+data class ConversationEntryUiModel(
+    val role: ConversationRole,
+    val content: String,
+    val timestamp: String
+)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ACTION DECK CARD — Bottom Screen (Bifrost)
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+fun ActionDeckCard(
+    action: ActionUiModel,
+    onPrimaryAction: () -> Unit,
+    onSecondaryAction: (() -> Unit)? = null,
+    isExpanded: Boolean = false,
+    onToggleExpand: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = heimdallTokens()
+    val colors = heimdallColors()
+    val spacing = tokens.spacing
+
+    val accentColor = when (action.type) {
+        ActionType.Approval -> colors.stateWaiting
+        ActionType.Prompt -> colors.interactSecondary
+        ActionType.ToolOutput -> colors.bifrostAether
+        ActionType.Navigation -> colors.bifrostAether
+        ActionType.Error -> colors.stateError
+    }
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = spacing.SCREEN_MARGIN, vertical = spacing.SM),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = colors.surfaceElevated
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(spacing.CARD_PADDING),
+            verticalArrangement = Arrangement.spacedBy(spacing.MD)
+        ) {
+            // Header with accent bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(left = -spacing.CARD_PADDING, right = -spacing.CARD_PADDING, top = -spacing.CARD_PADDING)
+                    .height(48.dp)
+                    .background(accentColor, RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                    .padding(horizontal = spacing.CARD_PADDING),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = action.title,
+                    style = tokens.typography.headlineSmall,
+                    color = colors.contentOnDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = action.sessionId,
+                    style = tokens.typography.monoSmall,
+                    color = colors.contentOnDark.copy(alpha = 0.8f)
+                )
+            }
+
+            // Content
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing.SM)
+            ) {
+                Text(
+                    text = action.description,
+                    style = tokens.typography.bodyMedium,
+                    color = colors.contentPrimary
+                )
+
+                // Expandable details
+                if (isExpanded && action.details.isNotEmpty()) {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = spacing.XS)
+                            .background(colors.surfacePrimary, RoundedCornerShape(8.dp))
+                            .padding(spacing.MD)
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(spacing.XS)
+                        ) {
+                            action.details.forEach { detail ->
+                                Row(
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(detail.key, style = tokens.typography.labelSmall, color = colors.contentSecondary)
+                                    Text(detail.value, style = tokens.typography.monoSmall, color = colors.contentPrimary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Tool output preview
+                if (action.toolOutputPreview != null) {
+                    ToolOutputPreview(output = action.toolOutputPreview!!)
+                }
+            }
+
+            // Actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.SM),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                when (action.type) {
+                    ActionType.Approval -> {
+                        ActionButton(
+                            text = "⚔ Approve",
+                            onClick = onPrimaryAction,
+                            style = ActionButtonStyle.APPROVE
+                        )
+                        ActionButton(
+                            text = "🛡 Deny",
+                            onClick = { onSecondaryAction?.invoke() },
+                            style = ActionButtonStyle.DENY
+                        )
+                    }
+                    ActionType.Prompt -> {
+                        ActionButton(
+                            text = "📝 Send Prompt",
+                            onClick = onPrimaryAction,
+                            style = ActionButtonStyle.PROMPT
+                        )
+                    }
+                    ActionType.Navigation -> {
+                        ActionButton(
+                            text = "🧭 Navigate",
+                            onClick = onPrimaryAction,
+                            style = ActionButtonStyle.NAVIGATE
+                        )
+                    }
+                    ActionType.ToolOutput, ActionType.Error -> {
+                        ActionButton(
+                            text = if (isExpanded) "Collapse" else "Expand",
+                            onClick = onToggleExpand,
+                            style = ActionButtonStyle.TERTIARY
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ToolOutputPreview(output: ToolOutputUiModel) {
+    val tokens = heimdallTokens()
+    val colors = heimdallColors()
+    val spacing = tokens.spacing
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.surfaceDeep, RoundedCornerShape(8.dp))
+            .padding(spacing.MD),
+        verticalArrangement = Arrangement.spacedBy(spacing.XS)
+    ) {
+        Row {
+            Text("Terminal Output", style = tokens.typography.labelSmall, color = colors.contentSecondary)
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
+            Text(output.exitCodeDescription, style = tokens.typography.labelSmall,
+                color = if (output.success) colors.thresholdHarmony else colors.stateError)
+        }
+        Text(
+            text = output.lines.take(10).joinToString("\n"),
+            style = tokens.typography.monoSmall,
+            color = colors.contentOnDark,
+            maxLines = 10,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (output.lines.size > 10) {
+            Text("... ${output.lines.size - 10} more lines", style = tokens.typography.labelSmall, color = colors.contentSecondary)
+        }
+    }
+}
+
+data class ToolOutputUiModel(
+    val lines: List<String>,
+    val success: Boolean,
+    val exitCodeDescription: String
+)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BOTTOM NAVIGATION BAR — Persistent (Bifrost Crossing)
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+fun BottomNavigationBar(
+    onApprove: () -> Unit,
+    onPrompt: () -> Unit,
+    onNavigate: () -> Unit,
+    onDeny: () -> Unit,
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = heimdallTokens()
+    val colors = heimdallColors()
+    val spacing = tokens.spacing
+
+    androidx.compose.foundation.layout.Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .background(colors.bifrostVoidRise)
+            .padding(horizontal = spacing.SCREEN_MARGIN),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.SM),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NavActionButton(
+                text = "⚔ Approve",
+                icon = null,
+                onClick = onApprove,
+                isPrimary = true,
+                colors = colors
+            )
+            NavActionButton(
+                text = "📝 Prompt",
+                icon = null,
+                onClick = onPrompt,
+                colors = colors
+            )
+            NavActionButton(
+                text = "🧭 Navigate",
+                icon = null,
+                onClick = onNavigate,
+                colors = colors
+            )
+            NavActionButton(
+                text = "🛡 Deny",
+                icon = null,
+                onClick = onDeny,
+                isDestructive = true,
+                colors = colors
+            )
+            NavActionButton(
+                text = "⋯ More",
+                icon = null,
+                onClick = onMore,
+                colors = colors
+            )
+        }
+    }
+}
+
+@Composable
+fun NavActionButton(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    onClick: () -> Unit,
+    isPrimary: Boolean = false,
+    isDestructive: Boolean = false,
+    colors: HeimdallColors.type = HeimdallColors,
+    modifier: Modifier = Modifier
+) {
+    val tokens = heimdallTokens()
+    val (containerColor, contentColor) = when {
+        isPrimary -> colors.bifrostFire to colors.contentOnDark
+        isDestructive -> colors.surfaceElevated to colors.stateError
+        else -> colors.surfaceElevated to colors.contentOnDark.copy(alpha = 0.7f)
+    }
+
+    Button(
+        onClick = onClick,
+        modifier = modifier.weight(1f, fill = true).height(40.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        ),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Text(text = text, style = tokens.typography.labelLarge)
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STATUS BADGE — Reusable
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+fun StatusBadge(
+    status: SessionStatus,
+    showIcon: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val tokens = heimdallTokens()
+    val colors = heimdallColors()
+
+    val (bgColor, textColor, label) = when (status) {
+        SessionStatus.Idle -> colors.stateIdle to colors.contentOnDark to "IDLE"
+        SessionStatus.Working -> colors.stateWorking to colors.contentOnDark to "WORKING"
+        SessionStatus.Waiting -> colors.stateWaiting to colors.contentOnDark to "WAITING"
+        SessionStatus.Done -> colors.stateDone to colors.contentOnDark to "DONE"
+        SessionStatus.Error -> colors.stateError to colors.contentOnDark to "ERROR"
+    }
+
+    androidx.compose.foundation.layout.Box(
+        modifier = modifier
+            .padding(horizontal = tokens.spacing.SM, vertical = tokens.spacing.XS)
+            .background(bgColor, RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.XS),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (showIcon) {
+                // Icon would go here - using text placeholder
+                Text(text = when (status) {
+                    SessionStatus.Idle -> "●"
+                    SessionStatus.Working -> "◉"
+                    SessionStatus.Waiting -> "◎"
+                    SessionStatus.Done -> "✓"
+                    SessionStatus.Error -> "✕"
+                }, style = tokens.typography.labelSmall, color = textColor)
+            }
+            Text(text = label, style = tokens.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = textColor)
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ACTION BUTTON STYLES
+// ═══════════════════════════════════════════════════════════════════════════
+
+enum class ActionButtonStyle {
+    PRIMARY,      // Fire - main action
+    SECONDARY,    // Ice - secondary action
+    TERTIARY,     // Gold outline - tertiary
+    DESTRUCTIVE,  // Ember - destructive
+    APPROVE,      // Sword Hofund - fire + gold
+    DENY,         // Shield raised - pearl + ember
+    PROMPT,       // Horn - ice
+    NAVIGATE,     // Horse - aether
+}
+
+@Composable
+fun ActionButton(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    onClick: () -> Unit,
+    style: ActionButtonStyle = ActionButtonStyle.TERTIARY,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val tokens = heimdallTokens()
+    val colors = heimdallColors()
+
+    val (containerColor, contentColor, borderColor) = when (style) {
+        ActionButtonStyle.PRIMARY -> colors.interactPrimary to colors.contentOnDark to null
+        ActionButtonStyle.SECONDARY -> colors.interactSecondary to colors.contentOnDark to null
+        ActionButtonStyle.TERTIARY -> colors.surfaceElevated to colors.interactTertiary to colors.interactTertiary
+        ActionButtonStyle.DESTRUCTIVE -> colors.interactDestructive to colors.contentOnDark to null
+        ActionButtonStyle.APPROVE -> colors.bifrostFire to colors.contentOnDark to null
+        ActionButtonStyle.DENY -> colors.surfaceElevated to colors.bifrostEmber to colors.bifrostEmber
+        ActionButtonStyle.PROMPT -> colors.heimdallIceDeep to colors.contentOnDark to null
+        ActionButtonStyle.NAVIGATE -> colors.bifrostAether to colors.contentOnDark to null
+    }
+
+    Button(
+        onClick = onClick,
+        modifier = modifier
+            .height(40.dp)
+            .padding(horizontal = tokens.spacing.BUTTON_PADDING_H),
+        enabled = enabled,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = containerColor,
+            contentColor = contentColor,
+            disabledContainerColor = colors.dividerSubtle,
+            disabledContentColor = colors.contentSecondary
+        ),
+        shape = RoundedCornerShape(20.dp),
+        border = if (borderColor != null) androidx.compose.ui.graphics.Outline.Border(1.dp, borderColor) else null
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(tokens.spacing.XS),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            icon?.let { Icon(imageVector = it, contentDescription = "", tint = contentColor, modifier = Modifier.size(18.dp)) }
+            Text(text = text, style = tokens.typography.labelLarge)
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// UI MODELS
+// ═══════════════════════════════════════════════════════════════════════════
+
+data class SessionUiModel(
+    val sessionId: String,
+    val projectName: String,
+    val status: SessionStatus,
+    val promptPreview: String,
+    val timestamp: String,
+    val conversationEntries: List<ConversationEntryUiModel> = emptyList()
+)
+
+data class ActionUiModel(
+    val id: String,
+    val type: ActionType,
+    val title: String,
+    val description: String,
+    val sessionId: String,
+    val details: List<DetailItem> = emptyList(),
+    val toolOutputPreview: ToolOutputUiModel? = null
+)
+
+enum class ActionType { Approval, Prompt, ToolOutput, Navigation, Error }
+
+data class DetailItem(val key: String, val value: String)

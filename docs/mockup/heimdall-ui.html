@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>Heimdall UI mockup</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0b0e14;--panel:#141a24;--line:#232c3b;--txt:#d8e2f0;--dim:#7b8aa3;--accent:#6ee7ff;
+--idle:#7b8aa3;--working:#5aa9ff;--waiting:#ffb454;--done:#5fd38d;--error:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:#05070b;color:var(--txt);font:14px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px}
+.screen{border:6px solid #1c222d;border-radius:18px;background:var(--bg);overflow:hidden;position:relative}
+#top{width:min(960px,95vw);aspect-ratio:16/9;display:flex;flex-direction:column}
+#bottom{width:min(620px,95vw);aspect-ratio:1240/1080;display:flex;flex-direction:column}
+.hinge{width:min(700px,80vw);height:10px;background:linear-gradient(#222a36,#0a0d12);border-radius:5px}
+.bar{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);color:var(--dim);font-size:12px}
+.bar b{color:var(--txt);font-size:14px;letter-spacing:.08em}
+.bar .sp{flex:1}
+.pill{padding:2px 8px;border-radius:99px;border:1px solid var(--line);font-size:11px}
+.pill.attn{border-color:var(--waiting);color:var(--waiting)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:var(--done);margin-right:5px}
+#dash{flex:1;overflow:auto;padding:10px 14px;display:grid;gap:8px;align-content:start}
+.proj{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.12em;margin-top:4px}
+.sp-panel{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:8px;padding:8px 12px;cursor:pointer;display:grid;gap:2px}
+.sp-panel.sub{margin-left:28px;padding:6px 12px}
+.sp-panel.sel{outline:2px solid var(--accent);box-shadow:0 0 14px #6ee7ff44}
+.sp-panel .h{display:flex;gap:8px;align-items:center}
+.sp-panel .n{font-weight:600}.sp-panel .t{color:var(--dim);font-size:12px}
+.st{margin-left:auto;font-size:11px;color:var(--c);display:flex;align-items:center;gap:5px}
+.st i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+.working i{animation:p 1.2s infinite}@keyframes p{50%{opacity:.25}}
+.out{font:12px ui-monospace,monospace;color:#a7b6cc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.attn-tag{background:var(--waiting);color:#000;font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px}
+#focus{flex:1;display:none;flex-direction:column;min-height:0}
+#tr{flex:1;overflow:auto;padding:12px 16px;font:12.5px ui-monospace,monospace;display:grid;gap:8px;align-content:start}
+.m{padding:6px 10px;border-radius:6px;background:var(--panel)}
+.m.u{border-left:3px solid var(--accent)}.m.tool{color:var(--dim);border-left:3px solid var(--line)}
+.m.appr{border:1px solid var(--waiting);background:#2a2110}
+#deck{flex:1;padding:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-content:start}
+.ctx{grid-column:1/-1;color:var(--dim);font-size:12px}.ctx b{color:var(--txt)}
+button{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:18px 6px;font:600 13px system-ui;cursor:pointer;display:flex;flex-direction:column;gap:4px;align-items:center}
+button small{color:var(--dim);font-weight:400;font-size:10px}
+button:hover{border-color:var(--accent)}
+button.ok{border-color:var(--done);color:var(--done)}button.no{border-color:var(--error);color:var(--error)}
+button.off{opacity:.35;pointer-events:none}
+#deckbar{padding:8px 14px;border-top:1px solid var(--line);color:var(--dim);font-size:11px;display:flex;gap:12px}
+</style></head><body>
+<div class="screen" id="top">
+  <div class="bar"><b>HEIMDALL</b><span class="pill"><span class="dot"></span>Bifrost · hightower</span><span class="pill">Operator</span><span class="sp"></span><span id="attnCount" class="pill attn"></span></div>
+  <div id="dash"></div>
+  <div id="focus"><div class="bar" id="fbar"></div><div id="tr"></div></div>
+</div>
+<div class="hinge"></div>
+<div class="screen" id="bottom">
+  <div id="deck"></div>
+  <div id="deckbar"><span>Action Deck</span><span class="sp" style="flex:1"></span><span>D-pad: move Selection</span><span>A: open</span><span>B: back</span></div>
+</div>
+<script>
+const C={Idle:'--idle',Working:'--working',Waiting:'--waiting',Done:'--done',Error:'--error'};
+const S=[
+ {id:1,p:'Bambi',n:'Companion voice pipeline',t:'Wire TTS blend params',s:'Working',o:'$ pytest tests/test_blend.py … 14 passed'},
+ {id:2,p:'Bambi',n:'Goonchive backend',t:'Add share-target endpoint',s:'Waiting',o:'Approval: run `pip install fastapi-limiter`',a:1,sub:1,par:1},
+ {id:3,p:'Bambi',n:'Android share intent',t:'Parse URLs from SEND intent',s:'Done',o:'Built app-debug.apk (4.1 MB)',a:1,sub:1,par:1},
+ {id:4,p:'Daughters of Eden',n:'Chapter 3 draft',t:'Revise opening scene',s:'Idle',o:'Ready for Prompt'},
+ {id:5,p:'Hades',n:'Service migration',t:'Move TTS to hades',s:'Error',o:'rsync: connection refused (100.91.40.62)',a:1}];
+let sel=2,focus=false;
+const $=x=>document.getElementById(x);
+const cur=()=>S.find(x=>x.id===sel);
+function panel(x){return `<div class="sp-panel ${x.sub?'sub':''} ${x.id===sel?'sel':''} ${x.s.toLowerCase()}" style="--c:var(${C[x.s]})" onclick="sel=${x.id};render()" ondblclick="focus=true;render()">
+ <div class="h"><span class="n">${x.sub?'↳ ':''}${x.n}</span>${x.a?'<span class="attn-tag">ATTENTION</span>':''}<span class="st"><i></i>${x.s}</span></div>
+ <div class="t">${x.t}</div><div class="out">${x.o}</div></div>`}
+function btn(l,s,c='',f=''){return `<button class="${c}" onclick="${f}">${l}<small>${s}</small></button>`}
+function render(){
+ const x=cur();
+ $('attnCount').textContent=S.filter(s=>s.a).length+' need Attention';
+ let h='',last='';for(const s of S){if(s.p!==last){h+=`<div class="proj">${s.p}</div>`;last=s.p}h+=panel(s)}
+ $('dash').innerHTML=h;
+ $('dash').style.display=focus?'none':'grid';$('focus').style.display=focus?'flex':'none';
+ if(focus){
+  $('fbar').innerHTML=`<b>${x.n}</b><span class="pill">${x.p}</span><span class="st" style="--c:var(${C[x.s]});margin-left:auto"><i></i>${x.s}</span>`;
+  $('tr').innerHTML=`<div class="m u">▸ ${x.t}</div><div class="m">Reading project files and planning the change…</div><div class="m tool">⚙ read_file  src/main.py</div><div class="m tool">⚙ patch  src/main.py  (+18 −2)</div>`+
+   (x.s==='Waiting'?`<div class="m appr"><b>Approval requested</b><br>${x.o.replace('Approval: ','')}</div>`:`<div class="m">${x.o}</div>`);
+ }
+ const w=x.s==='Waiting',op=true;
+ $('deck').innerHTML=`<div class="ctx">${focus?'Focus Mode':'Selection'}: <b>${x.n}</b> · ${x.s}</div>`+
+  (w?btn('Allow','Approval','ok')+btn('Deny','Approval','no')+btn('Details','show command'):
+     btn('Prompt','voice / keys')+btn('Interrupt','stop work',x.s==='Working'?'':'off'))+
+  (focus?btn('Back','to Dashboard','','focus=false;render()'):btn('Focus','open Transcript','','focus=true;render()'))+
+  btn('Subagents','nested view')+btn('New Session',x.p)+btn('Next Attention','jump','',"sel=(S.find(s=>s.a&&s.id>sel)||S.find(s=>s.a)).id;render()");
+}
+render();
+</script></body></html>

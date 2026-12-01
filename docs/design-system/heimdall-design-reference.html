@@ -1,0 +1,1409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Heimdall Design System — Reference Sheet</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      /* Heimdall Light */
+      --heimdall-white: #FFFFFF;
+      --heimdall-pearl: #F5F0E8;
+      --heimdall-mist: #C8D4E0;
+      --heimdall-gold: #F2D42E;
+      --heimdall-gold-dim: #C4A81E;
+      --heimdall-gold-deep: #8C780D;
+      --heimdall-amber: #D99900;
+      --heimdall-ice: #A8CCE6;
+      --heimdall-ice-deep: #3D8BB8;
+
+      /* Bifrost */
+      --bifrost-fire: #F25C2E;
+      --bifrost-fire-glow: #E84A1A;
+      --bifrost-ember: #B33A00;
+      --bifrost-aether: #2EB8E8;
+      --bifrost-aether-dim: #8FD8F5;
+      --bifrost-aether-deep: #0D8BB8;
+      --bifrost-void: #2D1B4D;
+      --bifrost-void-rise: #4A3578;
+      --bifrost-void-glimmer: #C870F0;
+
+      /* Threshold */
+      --threshold-glint: #E6C800;
+      --threshold-pulse: #F55A5A;
+      --threshold-harmony: #5FD8A8;
+
+      /* Semantic */
+      --surface-primary: var(--heimdall-white);
+      --surface-elevated: var(--heimdall-pearl);
+      --surface-overlay: var(--bifrost-void-rise);
+      --surface-deep: var(--bifrost-void);
+      --content-primary: #1A1A1A;
+      --content-secondary: #595959;
+      --content-on-dark: #FFFFFF;
+      --content-on-gold: var(--heimdall-gold-deep);
+      --interact-primary: var(--bifrost-fire);
+      --interact-secondary: var(--heimdall-ice-deep);
+      --interact-tertiary: var(--heimdall-gold);
+      --interact-destructive: var(--bifrost-ember);
+      --state-idle: var(--heimdall-ice);
+      --state-working: var(--threshold-pulse);
+      --state-waiting: var(--threshold-pulse);
+      --state-done: var(--threshold-harmony);
+      --state-error: var(--bifrost-ember);
+      --focus-ring: var(--threshold-glint);
+      --divider-subtle: #E0E0E0;
+      --divider-strong: #B3B3B3;
+
+      /* Night — Mockup-inspired: Deep navy/black, cool cyan accent */
+      --night-surface-primary: #0B0E14;
+      --night-surface-elevated: #141A24;
+      --night-surface-hover: #1A2230;
+      --night-surface-overlay: #0F131A;
+      --night-content-primary: #D8E2F0;
+      --night-content-secondary: #7B8AA3;
+      --night-content-muted: #5A6B85;
+      --night-gold: #F5C842;
+      --night-gold-dim: #D4A82A;
+      --night-gold-deep: #B8901A;
+      --night-accent-cyan: #6EE7FF;
+      --night-accent-cyan-dim: #4DD0E8;
+      --night-bifrost-fire: #FF6B4A;
+      --night-bifrost-fire-glow: #FF5A3A;
+      --night-bifrost-ember: #FF4444;
+      --night-bifrost-aether: #6EE7FF;
+      --night-bifrost-aether-dim: #4DD0E8;
+      --night-bifrost-aether-deep: #3ABBC8;
+      --night-bifrost-void: #0B0E14;
+      --night-bifrost-void-rise: #141A24;
+      --night-bifrost-void-glimmer: #1E2A3A;
+      --night-threshold-glint: #6EE7FF;
+      --night-threshold-pulse: #5AA9FF;
+      --night-threshold-harmony: #5FD38D;
+      --night-threshold-warning: #FFB454;
+      --night-divider-subtle: #232C3B;
+      --night-divider-strong: #2D3A4D;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'IBM Plex Sans', system-ui, sans-serif;
+      background: var(--surface-primary);
+      color: var(--content-primary);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-display { font-family: 'IBM Plex Serif', Georgia, serif; }
+    .font-mono { font-family: 'IBM Plex Mono', 'SF Mono', monospace; }
+
+    /* Mythological background */
+    .bg-himinbjorg {
+      background: linear-gradient(180deg, var(--heimdall-white) 0%, var(--heimdall-pearl) 50%, var(--heimdall-mist) 100%);
+    }
+    .bg-bifrost {
+      background: linear-gradient(180deg,
+        var(--bifrost-fire) 0%,
+        var(--bifrost-fire) 20%,
+        var(--bifrost-aether) 20%,
+        var(--bifrost-aether) 80%,
+        var(--bifrost-void) 80%,
+        var(--bifrost-void) 100%
+      );
+    }
+    .bg-bifrost-animated {
+      background: linear-gradient(180deg,
+        var(--bifrost-fire) 0%,
+        var(--bifrost-fire) 20%,
+        var(--bifrost-aether) 20%,
+        var(--bifrost-aether) 80%,
+        var(--bifrost-void) 80%,
+        var(--bifrost-void) 100%
+      );
+      background-size: 100% 200%;
+      animation: bifrost-shimmer 8s ease-in-out infinite;
+    }
+    @keyframes bifrost-shimmer {
+      0%, 100% { background-position: 50% 0%; }
+      50% { background-position: 50% 100%; }
+    }
+
+    /* Particles for Bifrost */
+    .bifrost-particles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+    .particle {
+      position: absolute; border-radius: 50%;
+      background: var(--bifrost-aether);
+      opacity: 0.4;
+      animation: particle-drift 8s ease-in-out infinite;
+    }
+    @keyframes particle-drift {
+      0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.3; }
+      25% { transform: translate(20px, -15px) scale(1.2); opacity: 0.6; }
+      50% { transform: translate(-10px, 10px) scale(0.8); opacity: 0.4; }
+      75% { transform: translate(15px, 5px) scale(1.1); opacity: 0.5; }
+    }
+
+    /* Gjallarhorn Pulse */
+    .gjallarhorn-pulse {
+      animation: gjallarhorn-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    @keyframes gjallarhorn-pulse {
+      0%, 100% { transform: scale(1); opacity: 0.6; box-shadow: 0 0 0 0 var(--threshold-pulse); }
+      50% { transform: scale(1.15); opacity: 1; box-shadow: 0 0 20px 8px var(--threshold-pulse); }
+    }
+
+    /* Bridge Crossing Transition */
+    .bridge-crossing {
+      animation: bridge-crossing 300ms cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+    }
+    @keyframes bridge-crossing {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Focus Ring */
+    .focus-ring:focus-visible {
+      outline: none;
+      ring: 3px solid var(--focus-ring);
+      ring-offset: 2px;
+      ring-offset-color: var(--surface-primary);
+    }
+
+    /* Gold text on dark */
+    .text-gold-on-dark { color: var(--night-gold); }
+    .text-on-dark { color: var(--night-content-primary); }
+    .text-on-gold { color: var(--content-on-gold); }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: var(--heimdall-pearl); }
+    ::-webkit-scrollbar-thumb { background: var(--heimdall-gold); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--heimdall-gold-dim); }
+
+    /* Selection */
+    ::selection { background: var(--heimdall-gold); color: var(--content-on-gold); }
+
+    /* Reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* Print styles */
+    @media print {
+      .no-print { display: none !important; }
+      .bg-bifrost-animated { animation: none; background-position: 50% 50%; }
+      .gjallarhorn-pulse { animation: none; transform: scale(1); opacity: 1; }
+      body { background: white !important; color: black !important; }
+      .card { box-shadow: none !important; border: 1px solid #ddd !important; }
+    }
+  </style>
+</head>
+<body class="bg-himinbjorg min-h-screen">
+  <!-- Navigation -->
+  <nav class="fixed top-0 left-0 right-0 z-50 bg-white/90 backdrop-blur-sm border-b border-amber-200 no-print" role="navigation" aria-label="Main navigation">
+    <div class="max-w-7xl mx-auto px-4">
+      <div class="flex items-center justify-between h-14">
+        <div class="flex items-center gap-3">
+          <span class="font-display text-xl font-semibold text-amber-800">HEIMDALL</span>
+          <span class="hidden sm:inline font-mono text-xs text-amber-600 uppercase tracking-wider">Design System v0.1</span>
+        </div>
+        <div class="flex items-center gap-1 overflow-x-auto pb-1 scrollbar-hide" role="tablist">
+          <button data-tab="overview" class="tab-btn px-3 py-1.5 text-sm font-medium rounded-full transition-all" role="tab" aria-selected="true">Overview</button>
+          <button data-tab="colors" class="tab-btn px-3 py-1.5 text-sm font-medium rounded-full transition-all" role="tab">Colors</button>
+          <button data-tab="typography" class="tab-btn px-3 py-1.5 text-sm font-medium rounded-full transition-all" role="tab">Typography</button>
+          <button data-tab="motion" class="tab-btn px-3 py-1.5 text-sm font-medium rounded-full transition-all" role="tab">Motion</button>
+          <button data-tab="components" class="tab-btn px-3 py-1.5 text-sm font-medium rounded-full transition-all" role="tab">Components</button>
+          <button data-tab="screens" class="tab-btn px-3 py-1.5 text-sm font-medium rounded-full transition-all" role="tab">Screens</button>
+          <button data-tab="tokens" class="tab-btn px-3 py-1.5 text-sm font-medium rounded-full transition-all" role="tab">Tokens</button>
+        </div>
+        <button id="theme-toggle" class="p-2 rounded-lg bg-amber-100 hover:bg-amber-200 transition-colors focus-ring" aria-label="Toggle theme" title="Toggle Night Watch">
+          <svg id="sun-icon" class="w-5 h-5 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+          <svg id="moon-icon" class="w-5 h-5 text-amber-700 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <main class="pt-14 pb-20" id="main-content">
+    <!-- OVERVIEW TAB -->
+    <section id="tab-overview" class="tab-panel max-w-7xl mx-auto px-4 py-8" role="tabpanel" aria-labelledby="overview">
+      <header class="mb-16">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-sm font-medium mb-4">
+          <span class="relative">
+            <span class="w-2 h-2 rounded-full bg-amber-500 gjallarhorn-pulse"></span>
+          </span>
+          HIMINBJÖRG WATCHTOWER
+        </div>
+        <h1 class="font-display text-5xl md:text-7xl font-semibold tracking-tight text-gray-900 mb-6">Heimdall Design System</h1>
+        <p class="text-xl text-gray-600 max-w-3xl font-medium leading-relaxed">
+          A mythologically-grounded UI theme for the <strong>AYN Thor</strong> dual-screen handheld — where the Watchman's vigilance meets the Rainbow Bridge's fire.
+        </p>
+      </header>
+
+      <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6 mb-16">
+        <article class="card bg-white rounded-2xl p-6 border border-amber-100 shadow-sm hover:shadow-lg transition-shadow">
+          <div class="w-12 h-12 rounded-xl bg-amber-100 flex items-center justify-center mb-4">
+            <svg class="w-6 h-6 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+          </div>
+          <h3 class="font-display text-xl font-semibold mb-2">Himinbjörg</h3>
+          <p class="text-gray-600">Top screen — Watchtower. Dashboard & Focus Mode. Ice & Gold palette. Vigilant stillness.</p>
+        </article>
+        <article class="card bg-white rounded-2xl p-6 border border-amber-100 shadow-sm hover:shadow-lg transition-shadow">
+          <div class="w-12 h-12 rounded-xl bg-orange-100 flex items-center justify-center mb-4">
+            <svg class="w-6 h-6 text-orange-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+          </div>
+          <h3 class="font-display text-xl font-semibold mb-2">Bifrost</h3>
+          <p class="text-gray-600">Bottom screen — Rainbow Bridge. Action Deck. Fire/Aether/Void gradient. Deliberate crossing.</p>
+        </article>
+        <article class="card bg-white rounded-2xl p-6 border border-amber-100 shadow-sm hover:shadow-lg transition-shadow">
+          <div class="w-12 h-12 rounded-xl bg-red-100 flex items-center justify-center mb-4">
+            <svg class="w-6 h-6 text-red-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+          </div>
+          <h3 class="font-display text-xl font-semibold mb-2">Gjallarhorn</h3>
+          <p class="text-gray-600">Pulse animation for Working/Waiting states. 2s symmetric loop. Heard in all worlds.</p>
+        </article>
+        <article class="card bg-white rounded-2xl p-6 border border-amber-100 shadow-sm hover:shadow-lg transition-shadow">
+          <div class="w-12 h-12 rounded-xl bg-emerald-100 flex items-center justify-center mb-4">
+            <svg class="w-6 h-6 text-emerald-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          </div>
+          <h3 class="font-display text-xl font-semibold mb-2">Hofund</h3>
+          <p class="text-gray-600">Sword "Head" — Approve action. Fire color, decisive. Guardian's weapon.</p>
+        </article>
+      </div>
+
+      <div class="grid lg:grid-cols-2 gap-8 mb-16">
+        <div class="card bg-white rounded-2xl p-8 border border-amber-100">
+          <h2 class="font-display text-2xl font-semibold mb-4 flex items-center gap-2">
+            <span class="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center">
+              <svg class="w-5 h-5 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </span>
+            Dual-Screen Choreography
+          </h2>
+          <div class="space-y-4 text-gray-700">
+            <p><strong>Top (Himinbjörg):</strong> 1080×1920 — Dashboard with session cards, status pulses, Focus Mode expansion.</p>
+            <p><strong>Hinge:</strong> 12dp dead zone — no interactive elements.</p>
+            <p><strong>Bottom (Bifrost):</strong> 1080×1920 — Action Deck with expandable cards, persistent 5-action nav bar.</p>
+            <p><strong>Flow:</strong> Focus → Action (300ms easeOutCubic) → Auto-return (250ms) → Highlight Done.</p>
+          </div>
+        </div>
+        <div class="card bg-white rounded-2xl p-8 border border-amber-100">
+          <h2 class="font-display text-2xl font-semibold mb-4 flex items-center gap-2">
+            <span class="w-8 h-8 rounded-lg bg-orange-100 flex items-center justify-center">
+              <svg class="w-5 h-5 text-orange-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+            </span>
+            Motion Principles
+          </h2>
+          <dl class="space-y-3 text-gray-700">
+            <div class="flex justify-between"><dt>Vigilant Stillness</dt><dd class="font-mono text-amber-700">0ms default</dd></div>
+            <div class="flex justify-between"><dt>Instant Snap</dt><dd class="font-mono text-amber-700">80ms</dd></div>
+            <div class="flex justify-between"><dt>Gjallarhorn Pulse</dt><dd class="font-mono text-amber-700">2000ms loop</dd></div>
+            <div class="flex justify-between"><dt>Bridge Crossing</dt><dd class="font-mono text-amber-700">250-300ms</dd></div>
+            <div class="flex justify-between"><dt>Bifrost Shimmer</dt><dd class="font-mono text-amber-700">8000ms loop</dd></div>
+            <div class="flex justify-between"><dt>Ragnarök Finality</dt><dd class="font-mono text-amber-700">150ms easeInQuart</dd></div>
+          </dl>
+        </div>
+      </div>
+
+      <div class="card bg-gradient-to-r from-amber-50 to-orange-50 rounded-2xl p-8 border border-amber-200">
+        <h2 class="font-display text-2xl font-semibold mb-4">Mythological Integrity</h2>
+        <div class="grid md:grid-cols-3 gap-6 text-gray-700">
+          <div>
+            <h3 class="font-semibold text-amber-800 mb-2">No Arbitrary Choices</h3>
+            <p class="text-sm">Every token, color, motion, and component traces to the Eddas. Gold = Gullintanni's teeth. Fire = Bifrost's giant-deterrent. Pulse = Gjallarhorn's call.</p>
+          </div>
+          <div>
+            <h3 class="font-semibold text-amber-800 mb-2">Semantic Enforcement</h3>
+            <p class="text-sm">Status colors map 1:1 to SessionStatus enum. Gold only for brand/active. Fire only for primary actions. Void only on bottom screen.</p>
+          </div>
+          <div>
+            <h3 class="font-semibold text-amber-800 mb-2">Accessibility First</h3>
+            <p class="text-sm">AAA contrast, focus rings, reduce-motion respected, touch targets ≥48dp, CVD-safe palette, screen reader announcements.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- COLORS TAB -->
+    <section id="tab-colors" class="tab-panel hidden max-w-7xl mx-auto px-4 py-8" role="tabpanel">
+      <header class="mb-10">
+        <h1 class="font-display text-4xl md:text-5xl font-semibold text-gray-900 mb-2">Color System</h1>
+        <p class="text-gray-600 max-w-2xl">Three mythological palettes — Watchtower clarity, Bridge fire, Threshold crossing. Semantic aliases for every use case.</p>
+      </header>
+
+      <!-- Palette Sections -->
+      <div class="space-y-16">
+        <!-- HEIMDALL -->
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-6 flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl bg-white border border-amber-200 flex items-center justify-center">
+              <svg class="w-5 h-5 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+            </span>
+            Heimdall — The Watchtower (Top Screen)
+          </h2>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="heimdall-colors"></div>
+        </div>
+
+        <!-- BIFROST -->
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-6 flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl bg-orange-100 flex items-center justify-center">
+              <svg class="w-5 h-5 text-orange-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+            </span>
+            Bifrost — The Rainbow Bridge (Bottom Screen)
+          </h2>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="bifrost-colors"></div>
+        </div>
+
+        <!-- THRESHOLD -->
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-6 flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center">
+              <svg class="w-5 h-5 text-emerald-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </span>
+            Threshold — Where Watchtower Meets Bridge
+          </h2>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="threshold-colors"></div>
+        </div>
+
+        <!-- SEMANTIC / STATUS -->
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-6 flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center">
+              <svg class="w-5 h-5 text-blue-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+            </span>
+            Session Status Mapping (Non-Negotiable)
+          </h2>
+          <div class="grid grid-cols-1 md:grid-cols-5 gap-4" id="status-colors"></div>
+        </div>
+
+        <!-- NIGHT MODE -->
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-6 flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl bg-gray-900 flex items-center justify-center">
+              <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+            </span>
+            Night Mode — The Long Watch
+          </h2>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="night-colors"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TYPOGRAPHY TAB -->
+    <section id="tab-typography" class="tab-panel hidden max-w-7xl mx-auto px-4 py-8" role="tabpanel">
+      <header class="mb-10">
+        <h1 class="font-display text-4xl md:text-5xl font-semibold text-gray-900 mb-2">Typography</h1>
+        <p class="text-gray-600 max-w-2xl">IBM Plex family — Serif for named things (Rígr's wisdom), Sans for UI clarity, Mono for IDs & code. 4px baseline grid.</p>
+      </header>
+
+      <div class="space-y-12">
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-6 text-amber-800">Display — IBM Plex Serif (Named Things)</h2>
+          <div class="space-y-6" id="display-type"></div>
+        </div>
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-6 text-amber-800">Headline — IBM Plex Sans (Screen Titles)</h2>
+          <div class="space-y-6" id="headline-type"></div>
+        </div>
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-6 text-amber-800">Body — IBM Plex Sans (Reading)</h2>
+          <div class="space-y-6" id="body-type"></div>
+        </div>
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-6 text-amber-800">Label — IBM Plex Sans (Buttons, Chips)</h2>
+          <div class="space-y-6" id="label-type"></div>
+        </div>
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-6 text-amber-800">Mono — IBM Plex Mono (IDs, Tokens, Code)</h2>
+          <div class="space-y-6" id="mono-type"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MOTION TAB -->
+    <section id="tab-motion" class="tab-panel hidden max-w-7xl mx-auto px-4 py-8" role="tabpanel">
+      <header class="mb-10">
+        <h1 class="font-display text-4xl md:text-5xl font-semibold text-gray-900 mb-2">Motion Language</h1>
+        <p class="text-gray-600 max-w-2xl">Vigilant stillness by default. Instant perception. Sustained pulse for life. Deliberate crossing. Shimmer, don't shake.</p>
+      </header>
+
+      <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mb-16">
+        <div class="card bg-white rounded-2xl p-6 border border-amber-100">
+          <h3 class="font-display text-lg font-semibold mb-2">Durations</h3>
+          <dl class="space-y-3 text-gray-700" id="motion-durations"></dl>
+        </div>
+        <div class="card bg-white rounded-2xl p-6 border border-amber-100">
+          <h3 class="font-display text-lg font-semibold mb-2">Easings</h3>
+          <dl class="space-y-3 text-gray-700" id="motion-easings"></dl>
+        </div>
+        <div class="card bg-white rounded-2xl p-6 border border-amber-100">
+          <h3 class="font-display text-lg font-semibold mb-2">Per-Component Spec</h3>
+          <dl class="space-y-3 text-gray-700" id="motion-components"></dl>
+        </div>
+      </div>
+
+      <!-- Live Demos -->
+      <div class="space-y-12">
+        <div class="card bg-white rounded-2xl p-8 border border-amber-100">
+          <h2 class="font-display text-xl font-semibold mb-6">Gjallarhorn Pulse — Live</h2>
+          <div class="flex items-center gap-8 flex-wrap">
+            <div class="flex flex-col items-center gap-2">
+              <div class="w-16 h-16 rounded-full bg-red-500 gjallarhorn-pulse flex items-center justify-center">
+                <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              </div>
+              <code class="font-mono text-xs text-gray-500">Working / Waiting</code>
+            </div>
+            <div class="flex flex-col items-center gap-2">
+              <div class="w-16 h-16 rounded-full bg-emerald-500 flex items-center justify-center" style="animation: gjallarhorn-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; background: var(--threshold-harmony);">
+                <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              </div>
+              <code class="font-mono text-xs text-gray-500">Done (static)</code>
+            </div>
+            <div class="flex flex-col items-center gap-2">
+              <div class="w-16 h-16 rounded-full bg-amber-500 flex items-center justify-center" style="animation: shake 0.3s cubic-bezier(0.55, 0.06, 0.68, 0.19) 3;">
+                <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              </div>
+              <code class="font-mono text-xs text-gray-500">Error (shake once)</code>
+            </div>
+          </div>
+          <style>@keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }</style>
+        </div>
+
+        <div class="card bg-white rounded-2xl p-8 border border-amber-100">
+          <h2 class="font-display text-xl font-semibold mb-6">Bridge Crossing Transition — Live</h2>
+          <div class="flex items-center justify-center gap-4">
+            <button id="demo-crossing" class="px-6 py-3 bg-orange-500 text-white font-medium rounded-full hover:bg-orange-600 transition-colors focus-ring">Cross Bifrost →</button>
+            <div id="crossing-target" class="w-32 h-32 rounded-2xl bg-gradient-to-br from-orange-500 to-purple-600 opacity-0 transform translate-y-5 transition-all duration-300 ease-out flex items-center justify-center">
+              <svg class="w-12 h-12 text-white mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="card bg-white rounded-2xl p-8 border border-amber-100">
+          <h2 class="font-display text-xl font-semibold mb-6">Bifrost Ambient Shimmer</h2>
+          <div class="relative h-32 rounded-xl overflow-hidden bg-bifrost-animated bifrost-particles" id="bifrost-demo"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMPONENTS TAB -->
+    <section id="tab-components" class="tab-panel hidden max-w-7xl mx-auto px-4 py-8" role="tabpanel">
+      <header class="mb-10">
+        <h1 class="font-display text-4xl md:text-5xl font-semibold text-gray-900 mb-2">Component Library</h1>
+        <p class="text-gray-600 max-w-2xl">Mythologically-consistent components for both screens. Every interactive element carries meaning.</p>
+      </header>
+
+      <div class="space-y-12">
+        <!-- Session Card -->
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-6 flex items-center gap-2 text-amber-800">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            Session Card — Top Screen (Himinbjörg)
+          </h2>
+          <div class="grid md:grid-cols-2 lg:grid-cols-5 gap-4" id="session-cards"></div>
+        </div>
+
+        <!-- Focus Mode Panel -->
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-6 flex items-center gap-2 text-amber-800">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+            Focus Mode Panel — Expanded View
+          </h2>
+          <div class="card bg-white rounded-2xl p-6 border border-amber-100 max-w-2xl" id="focus-panel-demo"></div>
+        </div>
+
+        <!-- Action Deck Card -->
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-6 flex items-center gap-2 text-orange-800">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+            Action Deck Card — Bottom Screen (Bifrost)
+          </h2>
+          <div class="grid md:grid-cols-2 gap-4" id="action-cards"></div>
+        </div>
+
+        <!-- Bottom Navigation -->
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-6 flex items-center gap-2 text-orange-800">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+            Bottom Navigation — Persistent Crossing Actions
+          </h2>
+          <div class="card bg-gradient-to-b from-purple-900 to-purple-950 rounded-2xl p-4 border border-purple-700" id="bottom-nav-demo"></div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-6 flex items-center gap-2 text-amber-800">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            Action Buttons — Hofund, Shield, Horn, Gulltoppr
+          </h2>
+          <div class="flex flex-wrap gap-4" id="action-buttons"></div>
+        </div>
+
+        <!-- Status Badges -->
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-6 flex items-center gap-2 text-emerald-800">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            Status Badges
+          </h2>
+          <div class="flex flex-wrap gap-4" id="status-badges"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREENS TAB -->
+    <section id="tab-screens" class="tab-panel hidden max-w-7xl mx-auto px-4 py-8" role="tabpanel">
+      <header class="mb-10">
+        <h1 class="font-display text-4xl md:text-5xl font-semibold text-gray-900 mb-2">Screen Layouts</h1>
+        <p class="text-gray-600 max-w-2xl">Dual-screen choreography for the AYN Thor. Himinbjörg oversees; Bifrost executes.</p>
+      </header>
+
+      <div class="space-y-12">
+        <!-- Himinbjörg Dashboard -->
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-4 flex items-center gap-2 text-amber-800">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+            Himinbjörg — Dashboard (Top Screen)
+          </h2>
+          <div class="card bg-white rounded-2xl overflow-hidden border border-amber-100 shadow-lg" style="max-width: 432px;">
+            <div class="h-8 bg-amber-50 border-b border-amber-100"></div>
+            <div class="p-4 space-y-4" id="himinbjorg-dashboard"></div>
+          </div>
+        </div>
+
+        <!-- Himinbjörg Focus Mode -->
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-4 flex items-center gap-2 text-amber-800">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+            Himinbjörg — Focus Mode (Expanded)
+          </h2>
+          <div class="card bg-white rounded-2xl overflow-hidden border border-amber-100 shadow-lg" style="max-width: 432px;">
+            <div class="h-8 bg-amber-50 border-b border-amber-100"></div>
+            <div class="p-4 space-y-4" id="himinbjorg-focus"></div>
+          </div>
+        </div>
+
+        <!-- Bifrost Action Deck -->
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-4 flex items-center gap-2 text-orange-800">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+            Bifrost — Action Deck (Bottom Screen)
+          </h2>
+          <div class="relative rounded-2xl overflow-hidden shadow-lg" style="max-width: 432px; background: linear-gradient(180deg, var(--bifrost-fire) 0%, var(--bifrost-fire) 20%, var(--bifrost-aether) 20%, var(--bifrost-aether) 80%, var(--bifrost-void) 80%, var(--bifrost-void) 100%);">
+            <div class="bifrost-particles" id="bifrost-screen-particles"></div>
+            <div class="relative z-10 p-4 space-y-4 pb-20" id="bifrost-deck"></div>
+            <!-- Bottom Nav -->
+            <div class="absolute bottom-0 left-0 right-0 bg-purple-950/90 backdrop-blur-sm border-t border-purple-700 px-4 py-3" id="bifrost-nav"></div>
+          </div>
+        </div>
+
+        <!-- Dual Screen Diagram -->
+        <div>
+          <h2 class="font-display text-2xl font-semibold mb-4 flex items-center gap-2 text-gray-800">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 01-2-2h-2a2 2 0 01-2 2"/></svg>
+            Dual-Screen Flow Diagram
+          </h2>
+          <div class="card bg-white rounded-2xl p-8 border border-amber-100 overflow-x-auto">
+            <div class="flex items-start gap-8 min-w-[800px]">
+              <!-- Top Screen -->
+              <div class="flex-1 min-w-[350px]">
+                <div class="mb-4 p-3 bg-amber-50 rounded-lg border border-amber-200 text-center font-medium text-amber-800">TOP SCREEN — HIMINBJÖRG (1080×1920)</div>
+                <div class="space-y-3" id="flow-top"></div>
+              </div>
+              <!-- Hinge -->
+              <div class="flex flex-col items-center justify-center px-4">
+                <div class="w-px h-48 bg-gradient-to-b from-amber-200 via-amber-400 to-amber-200"></div>
+                <div class="text-xs text-gray-500 mt-2 font-mono">HINGE 12dp</div>
+                <div class="w-px h-48 bg-gradient-to-b from-orange-200 via-orange-400 to-orange-200"></div>
+              </div>
+              <!-- Bottom Screen -->
+              <div class="flex-1 min-w-[350px]">
+                <div class="mb-4 p-3 bg-purple-50 rounded-lg border border-purple-200 text-center font-medium text-purple-800">BOTTOM SCREEN — BIFROST (1080×1920)</div>
+                <div class="space-y-3" id="flow-bottom"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TOKENS TAB -->
+    <section id="tab-tokens" class="tab-panel hidden max-w-7xl mx-auto px-4 py-8" role="tabpanel">
+      <header class="mb-10">
+        <h1 class="font-display text-4xl md:text-5xl font-semibold text-gray-900 mb-2">Design Tokens Reference</h1>
+        <p class="text-gray-600 max-w-2xl">Complete token inventory for implementation. JSON export available in <code class="font-mono bg-amber-100 px-1.5 py-0.5 rounded">TOKENS.json</code>.</p>
+      </header>
+
+      <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div class="card bg-white rounded-2xl p-6 border border-amber-100">
+          <h3 class="font-display font-semibold mb-4 text-amber-800">Spacing Scale (4dp base)</h3>
+          <dl class="space-y-2 font-mono text-sm" id="tokens-spacing"></dl>
+        </div>
+        <div class="card bg-white rounded-2xl p-6 border border-amber-100">
+          <h3 class="font-display font-semibold mb-4 text-amber-800">Border Radius</h3>
+          <dl class="space-y-2 font-mono text-sm" id="tokens-radius"></dl>
+        </div>
+        <div class="card bg-white rounded-2xl p-6 border border-amber-100">
+          <h3 class="font-display font-semibold mb-4 text-amber-800">Elevation / Shadows</h3>
+          <dl class="space-y-2 font-mono text-sm" id="tokens-elevation"></dl>
+        </div>
+        <div class="card bg-white rounded-2xl p-6 border border-amber-100">
+          <h3 class="font-display font-semibold mb-4 text-amber-800">Layout (Thor)</h3>
+          <dl class="space-y-2 font-mono text-sm" id="tokens-layout"></dl>
+        </div>
+        <div class="card bg-white rounded-2xl p-6 border border-amber-100">
+          <h3 class="font-display font-semibold mb-4 text-amber-800">Motion Tokens</h3>
+          <dl class="space-y-2 font-mono text-sm" id="tokens-motion"></dl>
+        </div>
+        <div class="card bg-white rounded-2xl p-6 border border-amber-100">
+          <h3 class="font-display font-semibold mb-4 text-amber-800">Icon Specs</h3>
+          <dl class="space-y-2 font-mono text-sm" id="tokens-icons"></dl>
+        </div>
+      </div>
+
+      <div class="mt-12 card bg-gray-900 rounded-2xl p-6 border border-gray-700">
+        <h3 class="font-display font-semibold mb-4 text-amber-300">Quick Copy — CSS Custom Properties</h3>
+        <pre id="css-vars" class="font-mono text-sm text-gray-200 overflow-x-auto max-h-96"></pre>
+        <button id="copy-css" class="mt-4 px-4 py-2 bg-amber-500 text-white font-medium rounded-lg hover:bg-amber-600 transition-colors focus-ring">Copy CSS Variables</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-gray-900 text-gray-400 py-12 no-print">
+    <div class="max-w-7xl mx-auto px-4 text-center">
+      <p class="font-display text-2xl font-semibold text-amber-300 mb-2">HEIMDALL DESIGN SYSTEM</p>
+      <p class="text-sm mb-4">Forged at Himinbjörg · Tested on Bifrost · Approved by the Watchman</p>
+      <div class="flex justify-center gap-6 text-xs">
+        <span>Grímnismál 13</span>
+        <span>Gylfaginning 27</span>
+        <span>Heimdalargaldr (fragments)</span>
+      </div>
+      <p class="mt-4 text-xs">v0.1 — <span class="font-mono">./gradlew check</span> passes before merge</p>
+    </div>
+  </footer>
+
+  <script>
+    // ============================================
+    // DESIGN TOKEN DATA
+    // ============================================
+    const tokens = {
+      heimdall: [
+        { name: 'HEIMDALL_WHITE', value: '#FFFFFF', desc: 'Pure vigilance — the white god\'s skin', category: 'surface' },
+        { name: 'HEIMDALL_PEARL', value: '#F5F0E8', desc: 'Elevated surfaces, cards', category: 'surface' },
+        { name: 'HEIMDALL_MIST', value: '#C8D4E0', desc: 'Subtle dividers, disabled text', category: 'divider' },
+        { name: 'HEIMDALL_GOLD', value: '#F2D42E', desc: 'Golden teeth, Gulltoppr\'s mane — PRIMARY BRAND', category: 'brand' },
+        { name: 'HEIMDALL_GOLD_DIM', value: '#C4A81E', desc: 'Hover, secondary emphasis', category: 'brand' },
+        { name: 'HEIMDALL_GOLD_DEEP', value: '#8C780D', desc: 'Pressed, high-contrast text on gold', category: 'brand' },
+        { name: 'HEIMDALL_AMBER', value: '#D99900', desc: 'Warnings, attention (not error)', category: 'warning' },
+        { name: 'HEIMDALL_ICE', value: '#A8CCE6', desc: 'Night vision, calm clarity — IDLE state', category: 'state' },
+        { name: 'HEIMDALL_ICE_DEEP', value: '#3D8BB8', desc: 'Focus mode primary, links', category: 'interactive' },
+      ],
+      bifrost: [
+        { name: 'BIFROST_FIRE', value: '#F25C2E', desc: 'Burning fire — PRIMARY ACTION, giant-deterrent', category: 'action' },
+        { name: 'BIFROST_FIRE_GLOW', value: '#E84A1A', desc: 'Pressed, loading state', category: 'action' },
+        { name: 'BIFROST_EMBER', value: '#B33A00', desc: 'Destructive actions, error — bridge broken', category: 'destructive' },
+        { name: 'BIFROST_AETHER', value: '#2EB8E8', desc: 'Shimmering water/air — navigation, transit', category: 'navigation' },
+        { name: 'BIFROST_AETHER_DIM', value: '#8FD8F5', desc: 'Background wash, subtle gradients', category: 'surface' },
+        { name: 'BIFROST_AETHER_DEEP', value: '#0D8BB8', desc: 'Pressed, high-contrast on aether', category: 'interactive' },
+        { name: 'BIFROST_VOID', value: '#2D1B4D', desc: 'Void depth — mystery, night mode base', category: 'surface' },
+        { name: 'BIFROST_VOID_RISE', value: '#4A3578', desc: 'Elevated void surfaces, modals', category: 'surface' },
+        { name: 'BIFROST_VOID_GLIMMER', value: '#C870F0', desc: 'Accent on void, magic/mystery', category: 'accent' },
+      ],
+      threshold: [
+        { name: 'THRESHOLD_GLINT', value: '#E6C800', desc: 'Focus rings, active indicators', category: 'focus' },
+        { name: 'THRESHOLD_PULSE', value: '#F55A5A', desc: 'Gjallarhorn — Working/Waiting, heartbeat', category: 'state' },
+        { name: 'THRESHOLD_HARMONY', value: '#5FD8A8', desc: 'All clear — Done, harmony restored', category: 'state' },
+      ],
+      status: [
+        { name: 'IDLE', value: '#A8CCE6', label: 'IDLE', icon: 'eye', desc: 'Calm vigilance — watching, ready' },
+        { name: 'WORKING', value: '#F55A5A', label: 'WORKING', icon: 'horn-sound', desc: 'Gjallarhorn sounding — live, active' },
+        { name: 'WAITING', value: '#F55A5A', label: 'WAITING', icon: 'horn-wait', desc: 'Gjallarhorn raised — needs approval' },
+        { name: 'DONE', value: '#5FD8A8', label: 'DONE', icon: 'shield-rest', desc: 'Shield at rest — harmony restored' },
+        { name: 'ERROR', value: '#B33A00', label: 'ERROR', icon: 'bridge-broken', desc: 'Bridge shattered — catastrophic failure' },
+      ],
+      night: [
+        { name: 'SURFACE_PRIMARY', value: '#0B0E14', desc: 'Deep navy/black — --bg', category: 'surface' },
+        { name: 'SURFACE_ELEVATED', value: '#141A24', desc: 'Dark navy cards — --panel', category: 'surface' },
+        { name: 'SURFACE_HOVER', value: '#1A2230', desc: 'Hover state for cards', category: 'surface' },
+        { name: 'SURFACE_OVERLAY', value: '#0F131A', desc: 'Modals/overlays', category: 'surface' },
+        { name: 'CONTENT_PRIMARY', value: '#D8E2F0', desc: 'Cool white — --txt', category: 'content' },
+        { name: 'CONTENT_SECONDARY', value: '#7B8AA3', desc: 'Muted blue-gray — --dim', category: 'content' },
+        { name: 'CONTENT_MUTED', value: '#5A6B85', desc: 'Even more muted', category: 'content' },
+        { name: 'HEIMDALL_GOLD', value: '#F5C842', desc: 'Warmer gold for dark — lantern light', category: 'brand' },
+        { name: 'HEIMDALL_GOLD_DIM', value: '#D4A82A', desc: 'Dim lantern gold', category: 'brand' },
+        { name: 'HEIMDALL_GOLD_DEEP', value: '#B8901A', desc: 'Deep gold for text on gold', category: 'brand' },
+        { name: 'ACCENT_CYAN', value: '#6EE7FF', desc: 'Bright cyan accent — --accent', category: 'accent' },
+        { name: 'ACCENT_CYAN_DIM', value: '#4DD0E8', desc: 'Dim cyan', category: 'accent' },
+        { name: 'BIFROST_FIRE', value: '#FF6B4A', desc: 'Coral-orange for destructive', category: 'destructive' },
+        { name: 'BIFROST_FIRE_GLOW', value: '#FF5A3A', desc: 'Fire glow state', category: 'destructive' },
+        { name: 'BIFROST_EMBER', value: '#FF4444', desc: 'Error — coral red (--error)', category: 'destructive' },
+        { name: 'BIFROST_AETHER', value: '#6EE7FF', desc: 'Cyan — navigation, transit (matches accent)', category: 'navigation' },
+        { name: 'BIFROST_AETHER_DIM', value: '#4DD0E8', desc: 'Dim cyan', category: 'navigation' },
+        { name: 'BIFROST_AETHER_DEEP', value: '#3ABBC8', desc: 'Deep cyan', category: 'navigation' },
+        { name: 'BIFROST_VOID', value: '#0B0E14', desc: 'Same as surface primary', category: 'surface' },
+        { name: 'BIFROST_VOID_RISE', value: '#141A24', desc: 'Same as surface elevated', category: 'surface' },
+        { name: 'BIFROST_VOID_GLIMMER', value: '#1E2A3A', desc: 'Subtle glimmer', category: 'surface' },
+        { name: 'THRESHOLD_GLINT', value: '#6EE7FF', desc: 'Focus rings — cyan', category: 'focus' },
+        { name: 'THRESHOLD_PULSE', value: '#5AA9FF', desc: 'Working — bright blue (--working)', category: 'state' },
+        { name: 'THRESHOLD_HARMONY', value: '#5FD38D', desc: 'Done — emerald (--done)', category: 'state' },
+        { name: 'THRESHOLD_WARNING', value: '#FFB454', desc: 'Waiting — amber (--waiting)', category: 'state' },
+        { name: 'DIVIDER_SUBTLE', value: '#232C3B', desc: 'Subtle slate (--line)', category: 'divider' },
+        { name: 'DIVIDER_STRONG', value: '#2D3A4D', desc: 'Stronger slate', category: 'divider' },
+      ],
+      typography: {
+        display: [
+          { name: 'displayLarge', size: '32px', lineHeight: '40px', weight: '600', letterSpacing: '-0.5px', family: 'IBM Plex Serif', usage: 'Project names' },
+          { name: 'displayMedium', size: '24px', lineHeight: '32px', weight: '500', letterSpacing: '-0.25px', family: 'IBM Plex Serif', usage: 'Session titles' },
+          { name: 'displaySmall', size: '20px', lineHeight: '28px', weight: '500', letterSpacing: '0', family: 'IBM Plex Serif', usage: 'Section headers' },
+        ],
+        headline: [
+          { name: 'headlineLarge', size: '22px', lineHeight: '28px', weight: '600', family: 'IBM Plex Sans', usage: 'Screen titles' },
+          { name: 'headlineMedium', size: '18px', lineHeight: '24px', weight: '600', family: 'IBM Plex Sans', usage: 'Card titles' },
+          { name: 'headlineSmall', size: '16px', lineHeight: '22px', weight: '600', family: 'IBM Plex Sans', usage: 'List headers' },
+        ],
+        body: [
+          { name: 'bodyLarge', size: '16px', lineHeight: '24px', weight: '400', family: 'IBM Plex Sans', usage: 'Primary reading' },
+          { name: 'bodyMedium', size: '14px', lineHeight: '20px', weight: '400', family: 'IBM Plex Sans', usage: 'Standard UI' },
+          { name: 'bodySmall', size: '12px', lineHeight: '18px', weight: '400', family: 'IBM Plex Sans', usage: 'Metadata, timestamps' },
+        ],
+        label: [
+          { name: 'labelLarge', size: '14px', lineHeight: '20px', weight: '500', letterSpacing: '0.1px', family: 'IBM Plex Sans', usage: 'Buttons, tabs' },
+          { name: 'labelMedium', size: '12px', lineHeight: '16px', weight: '500', letterSpacing: '0.5px', family: 'IBM Plex Sans', usage: 'Chips, badges' },
+          { name: 'labelSmall', size: '11px', lineHeight: '14px', weight: '500', letterSpacing: '0.5px', family: 'IBM Plex Sans', usage: 'Overline, caps' },
+        ],
+        mono: [
+          { name: 'monoLarge', size: '14px', lineHeight: '20px', weight: '400', family: 'IBM Plex Mono', usage: 'Session IDs' },
+          { name: 'monoMedium', size: '12px', lineHeight: '16px', weight: '400', family: 'IBM Plex Mono', usage: 'Tokens, hashes' },
+          { name: 'monoSmall', size: '11px', lineHeight: '14px', weight: '400', family: 'IBM Plex Mono', usage: 'Inline code' },
+        ],
+      },
+      motion: {
+        durations: [
+          { name: 'INSTANT', value: '0ms', desc: 'State changes, immediate' },
+          { name: 'SNAP', value: '80ms', desc: 'Instant perception — Idle→Working' },
+          { name: 'QUICK', value: '150ms', desc: 'Card expand/collapse, toast' },
+          { name: 'STANDARD', value: '250ms', desc: 'Screen transitions — bridge crossing' },
+          { name: 'SLOW', value: '400ms', desc: 'Complex transitions' },
+          { name: 'AMBIENT', value: '8000ms', desc: 'Background shimmer period' },
+          { name: 'PULSE', value: '2000ms', desc: 'Gjallarhorn symmetric pulse' },
+        ],
+        easings: [
+          { name: 'EASE_SNAP', value: 'cubic-bezier(0.4, 0.0, 0.2, 1.0)', desc: 'Material standard — instant' },
+          { name: 'EASE_CROSSING', value: 'cubic-bezier(0.25, 0.46, 0.45, 0.94)', desc: 'Bridge crossing — easeOutCubic' },
+          { name: 'EASE_FINALITY', value: 'cubic-bezier(0.55, 0.06, 0.68, 0.19)', desc: 'Destructive — easeInQuart' },
+          { name: 'EASE_PULSE', value: 'cubic-bezier(0.4, 0.0, 0.6, 1.0)', desc: 'Symmetric pulse' },
+        ],
+        components: [
+          { component: 'Status icon Idle→Working', trigger: 'State change', animation: 'Scale 1→1.15 + color + pulse start', duration: '80ms', easing: 'EASE_SNAP' },
+          { component: 'Status icon Working→Waiting', trigger: 'Approval needed', animation: 'Pulse continues, icon morph', duration: '150ms', easing: 'EASE_SNAP' },
+          { component: 'Status icon Working→Done', trigger: 'Completion', animation: 'Pulse stop, scale 1.15→1, checkmark', duration: '250ms', easing: 'EASE_CROSSING' },
+          { component: 'Status icon Any→Error', trigger: 'Failure', animation: 'Pulse stop, shake 3×, shield raised', duration: '300ms', easing: 'EASE_FINALITY' },
+          { component: 'Top→Bottom (Focus→Action)', trigger: 'User taps Focus', animation: 'Slide up + cross-fade + stagger', duration: '300ms', easing: 'EASE_CROSSING' },
+          { component: 'Bottom→Top (Action→Focus)', trigger: 'Action complete', animation: 'Slide down + card highlight', duration: '250ms', easing: 'EASE_CROSSING' },
+          { component: 'Gjallarhorn pulse', trigger: 'Working/Waiting', animation: 'Opacity 0.6→1 + glow 0→8dp', duration: '2000ms loop', easing: 'EASE_PULSE' },
+          { component: 'Bifrost shimmer', trigger: 'Always (bottom)', animation: 'Perlin displacement on gradient bands', duration: '8000ms loop', easing: 'Linear' },
+        ],
+      },
+      spacing: [
+        { name: 'BASE', value: '4dp' },
+        { name: 'NONE', value: '0dp' },
+        { name: 'XS', value: '4dp', desc: 'Icon gaps, inline' },
+        { name: 'SM', value: '8dp', desc: 'Component padding' },
+        { name: 'MD', value: '12dp', desc: 'Card padding, list gaps' },
+        { name: 'LG', value: '16dp', desc: 'Section gaps, margins' },
+        { name: 'XL', value: '24dp', desc: 'Major breaks' },
+        { name: 'XXL', value: '32dp', desc: 'Screen-to-screen' },
+      ],
+      radius: [
+        { name: 'XS', value: '4dp', usage: 'Chips, badges' },
+        { name: 'SM', value: '8dp', usage: 'Small components' },
+        { name: 'CARD', value: '12dp', usage: 'Cards, dialogs' },
+        { name: 'MODAL', value: '16dp', usage: 'Modals, sheets' },
+        { name: 'BUTTON', value: '28dp', usage: 'Pill buttons, nav' },
+        { name: 'FAB', value: '9999dp', usage: 'Circular FAB' },
+      ],
+      elevation: [
+        { name: 'LEVEL_0', value: '0dp', shadow: 'none' },
+        { name: 'LEVEL_1', value: '2dp', shadow: '0 2dp 4dp gold-umbra, 0 1dp 2dp void-penumbra', usage: 'Cards, chips' },
+        { name: 'LEVEL_2', value: '6dp', shadow: '0 6dp 12dp gold-umbra, 0 3dp 6dp void-penumbra', usage: 'Elevated cards, FAB' },
+        { name: 'LEVEL_3', value: '12dp', shadow: '0 12dp 24dp gold-umbra, 0 6dp 12dp void-penumbra', usage: 'Modals, dropdowns' },
+        { name: 'LEVEL_4', value: '24dp', shadow: '0 24dp 48dp gold-umbra, 0 12dp 24dp void-penumbra', usage: 'Full-screen overlays' },
+      ],
+      layout: [
+        { name: 'SCREEN_WIDTH', value: '1080dp' },
+        { name: 'SCREEN_HEIGHT', value: '1920dp' },
+        { name: 'HINGE_GAP', value: '12dp', desc: 'Physical dead zone' },
+        { name: 'TOP_HEADER_HEIGHT', value: '72dp' },
+        { name: 'TOP_STATUS_BAR', value: '24dp' },
+        { name: 'BOTTOM_NAV_HEIGHT', value: '64dp' },
+        { name: 'BOTTOM_HINT_BAR', value: '48dp' },
+        { name: 'FOCUS_TO_ACTION', value: '300ms' },
+        { name: 'ACTION_TO_FOCUS', value: '250ms' },
+      ],
+      icons: [
+        { name: 'SIZE_STANDARD', value: '24dp' },
+        { name: 'SIZE_MINI', value: '16dp' },
+        { name: 'SIZE_INLINE', value: '20dp' },
+        { name: 'STROKE_WIDTH', value: '2dp', desc: 'Primary stroke' },
+        { name: 'STROKE_WIDTH_DETAIL', value: '1.5dp', desc: 'Internal details' },
+        { name: 'STROKE_CAP', value: 'round' },
+        { name: 'STROKE_JOIN', value: 'round' },
+        { name: 'FILL', value: 'none', desc: 'All stroke-only for runtime tinting' },
+      ],
+    };
+
+    // CSS Variables for copy
+    const cssVars = `:root {
+  /* Heimdall — Watchtower */
+  --heimdall-white: #FFFFFF;
+  --heimdall-pearl: #F5F0E8;
+  --heimdall-mist: #C8D4E0;
+  --heimdall-gold: #F2D42E;
+  --heimdall-gold-dim: #C4A81E;
+  --heimdall-gold-deep: #8C780D;
+  --heimdall-amber: #D99900;
+  --heimdall-ice: #A8CCE6;
+  --heimdall-ice-deep: #3D8BB8;
+
+  /* Bifrost — Bridge */
+  --bifrost-fire: #F25C2E;
+  --bifrost-fire-glow: #E84A1A;
+  --bifrost-ember: #B33A00;
+  --bifrost-aether: #2EB8E8;
+  --bifrost-aether-dim: #8FD8F5;
+  --bifrost-aether-deep: #0D8BB8;
+  --bifrost-void: #2D1B4D;
+  --bifrost-void-rise: #4A3578;
+  --bifrost-void-glimmer: #C870F0;
+
+  /* Threshold */
+  --threshold-glint: #E6C800;
+  --threshold-pulse: #F55A5A;
+  --threshold-harmony: #5FD8A8;
+
+  /* Semantic */
+  --surface-primary: var(--heimdall-white);
+  --surface-elevated: var(--heimdall-pearl);
+  --surface-overlay: var(--bifrost-void-rise);
+  --surface-deep: var(--bifrost-void);
+  --content-primary: #1A1A1A;
+  --content-secondary: #595959;
+  --content-on-dark: #FFFFFF;
+  --content-on-gold: var(--heimdall-gold-deep);
+  --interact-primary: var(--bifrost-fire);
+  --interact-secondary: var(--heimdall-ice-deep);
+  --interact-tertiary: var(--heimdall-gold);
+  --interact-destructive: var(--bifrost-ember);
+  --state-idle: var(--heimdall-ice);
+  --state-working: var(--threshold-pulse);
+  --state-waiting: var(--threshold-pulse);
+  --state-done: var(--threshold-harmony);
+  --state-error: var(--bifrost-ember);
+  --focus-ring: var(--threshold-glint);
+  --divider-subtle: #E0E0E0;
+  --divider-strong: #B3B3B3;
+
+  /* Night Mode */
+  --night-surface-primary: #0B0E14;
+  --night-surface-elevated: #141A24;
+  --night-surface-hover: #1A2230;
+  --night-surface-overlay: #0F131A;
+  --night-content-primary: #D8E2F0;
+  --night-content-secondary: #7B8AA3;
+  --night-content-muted: #5A6B85;
+  --night-gold: #F5C842;
+  --night-gold-dim: #D4A82A;
+  --night-gold-deep: #B8901A;
+  --night-accent-cyan: #6EE7FF;
+  --night-accent-cyan-dim: #4DD0E8;
+  --night-bifrost-fire: #FF6B4A;
+  --night-bifrost-fire-glow: #FF5A3A;
+  --night-bifrost-ember: #FF4444;
+  --night-bifrost-aether: #6EE7FF;
+  --night-bifrost-aether-dim: #4DD0E8;
+  --night-bifrost-aether-deep: #3ABBC8;
+  --night-bifrost-void: #0B0E14;
+  --night-bifrost-void-rise: #141A24;
+  --night-bifrost-void-glimmer: #1E2A3A;
+  --night-threshold-glint: #6EE7FF;
+  --night-threshold-pulse: #5AA9FF;
+  --night-threshold-harmony: #5FD38D;
+  --night-threshold-warning: #FFB454;
+  --night-divider-subtle: #232C3B;
+  --night-divider-strong: #2D3A4D;
+}`;
+
+    // ============================================
+    // RENDER FUNCTIONS
+    // ============================================
+
+    function renderColorSwatch(token, index) {
+      const isDark = token.value.startsWith('#') && parseInt(token.value.slice(1), 16) < 0x888888;
+      const textColor = isDark ? '#FFFFFF' : '#1A1A1A';
+      const categoryColors = {
+        surface: 'bg-gray-100 text-gray-700',
+        brand: 'bg-amber-100 text-amber-800',
+        warning: 'bg-amber-100 text-amber-800',
+        state: 'bg-blue-100 text-blue-800',
+        interactive: 'bg-blue-100 text-blue-800',
+        action: 'bg-orange-100 text-orange-800',
+        destructive: 'bg-red-100 text-red-800',
+        navigation: 'bg-cyan-100 text-cyan-800',
+        focus: 'bg-yellow-100 text-yellow-800',
+        accent: 'bg-purple-100 text-purple-800',
+        divider: 'bg-gray-100 text-gray-700',
+      };
+      const catClass = categoryColors[token.category] || 'bg-gray-100 text-gray-700';
+
+      return `
+        <div class="group card bg-white rounded-xl p-4 border border-gray-100 hover:border-amber-300 transition-colors" style="--swatch-color: ${token.value};">
+          <div class="w-full h-20 rounded-lg mb-3 relative overflow-hidden" style="background: ${token.value};">
+            <div class="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
+            ${token.category === 'state' ? `<div class="absolute bottom-2 left-2 right-2 flex justify-center gap-1">
+              <span class="w-2 h-2 rounded-full bg-white/80"></span>
+              <span class="w-2 h-2 rounded-full bg-white/60" style="animation: gjallarhorn-pulse 2s cubic-bezier(0.4,0,0.6,1) infinite;"></span>
+              <span class="w-2 h-2 rounded-full bg-white/80"></span>
+            </div>` : ''}
+          </div>
+          <div class="font-mono text-xs font-semibold text-gray-900 mb-1">${token.name}</div>
+          <div class="font-mono text-xs text-gray-500 mb-2">${token.value}</div>
+          <div class="text-xs text-gray-600 mb-2">${token.desc}</div>
+          <span class="inline-block px-2 py-0.5 rounded text-xs font-medium ${catClass}">${token.category}</span>
+        </div>
+      `;
+    }
+
+    function renderStatusSwatch(status) {
+      const icons = {
+        'eye': '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>',
+        'horn-sound': '<svg class="w-5 h-5 gjallarhorn-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>',
+        'horn-wait': '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>',
+        'shield-rest': '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>',
+        'bridge-broken': '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>',
+      };
+
+      return `
+        <div class="card bg-white rounded-xl p-5 border border-gray-100 text-center">
+          <div class="w-16 h-16 rounded-full mx-auto mb-3 flex items-center justify-center" style="background: ${status.value};">
+            ${icons[status.icon] || ''}
+          </div>
+          <div class="font-mono text-xs font-semibold text-gray-900 mb-1">${status.label}</div>
+          <div class="font-mono text-xs text-gray-500 mb-2">${status.value}</div>
+          <div class="text-xs text-gray-600">${status.desc}</div>
+        </div>
+      `;
+    }
+
+    function renderTypographyRow(t) {
+      return `
+        <div class="card bg-white rounded-xl p-5 border border-gray-100">
+          <div class="mb-3" style="font-family: '${t.family}'; font-size: ${t.size}; line-height: ${t.lineHeight}; font-weight: ${t.weight}; ${t.letterSpacing ? `letter-spacing: ${t.letterSpacing};` : ''}">
+            The watchman sees a hundred leagues by night as by day.
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-xs">
+            <div><span class="text-gray-500">Size</span><br><span class="font-mono font-semibold">${t.size}</span></div>
+            <div><span class="text-gray-500">Line</span><br><span class="font-mono font-semibold">${t.lineHeight}</span></div>
+            <div><span class="text-gray-500">Weight</span><br><span class="font-mono font-semibold">${t.weight}</span></div>
+          </div>
+          <div class="mt-2 text-xs text-gray-500 font-mono">${t.name} — ${t.usage}</div>
+        </div>
+      `;
+    }
+
+    // ============================================
+    // INITIALIZE ALL TABS
+    // ============================================
+
+    document.getElementById('heimdall-colors').innerHTML = tokens.heimdall.map(renderColorSwatch).join('');
+    document.getElementById('bifrost-colors').innerHTML = tokens.bifrost.map(renderColorSwatch).join('');
+    document.getElementById('threshold-colors').innerHTML = tokens.threshold.map(renderColorSwatch).join('');
+    document.getElementById('status-colors').innerHTML = tokens.status.map(renderStatusSwatch).join('');
+    document.getElementById('night-colors').innerHTML = tokens.night.map(renderColorSwatch).join('');
+
+    document.getElementById('display-type').innerHTML = tokens.typography.display.map(renderTypographyRow).join('');
+    document.getElementById('headline-type').innerHTML = tokens.typography.headline.map(renderTypographyRow).join('');
+    document.getElementById('body-type').innerHTML = tokens.typography.body.map(renderTypographyRow).join('');
+    document.getElementById('label-type').innerHTML = tokens.typography.label.map(renderTypographyRow).join('');
+    document.getElementById('mono-type').innerHTML = tokens.typography.mono.map(renderTypographyRow).join('');
+
+    document.getElementById('motion-durations').innerHTML = tokens.motion.durations.map(d => `<div class="flex justify-between"><dt>${d.name}</dt><dd class="font-mono text-amber-700">${d.value}</dd><dd class="text-xs text-gray-500">${d.desc}</dd></div>`).join('');
+    document.getElementById('motion-easings').innerHTML = tokens.motion.easings.map(e => `<div class="flex justify-between"><dt>${e.name}</dt><dd class="font-mono text-amber-700 text-xs">${e.value}</dd><dd class="text-xs text-gray-500">${e.desc}</dd></div>`).join('');
+    document.getElementById('motion-components').innerHTML = tokens.motion.components.map(c => `<div class="text-xs"><span class="font-medium">${c.component}</span><br><span class="text-gray-500">${c.trigger}</span><br><span class="font-mono text-amber-700">${c.duration} • ${c.easing}</span></div>`).join('');
+
+    // Session Cards
+    const sessionStates = ['Idle', 'Working', 'Waiting', 'Done', 'Error'];
+    const statusColors = { Idle: '#A8CCE6', Working: '#F55A5A', Waiting: '#F55A5A', Done: '#5FD8A8', Error: '#B33A00' };
+    document.getElementById('session-cards').innerHTML = sessionStates.map((state, i) => `
+      <div class="card bg-white rounded-xl p-4 border border-gray-100 ${state === 'Working' || state === 'Waiting' ? 'ring-2' : ''}" style="${state === 'Working' || state === 'Waiting' ? '--ring-color: ' + statusColors[state] : ''}">
+        <div class="flex items-center justify-between mb-2">
+          <span class="font-mono text-xs text-gray-500">local-a1b2c3d${i}</span>
+          <span class="w-2 h-2 rounded-full ${state === 'Working' || state === 'Waiting' ? 'gjallarhorn-pulse' : ''}" style="background: ${statusColors[state]};"></span>
+        </div>
+        <div class="text-sm font-medium text-gray-900 mb-1">Bambi Companion</div>
+        <div class="text-xs text-gray-500 mb-3">Build the goonchive archive...</div>
+        <div class="text-xs font-semibold" style="color: ${statusColors[state]}">${state}</div>
+      </div>
+    `).join('');
+
+    // Focus Panel
+    document.getElementById('focus-panel-demo').innerHTML = `
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="font-display text-lg font-semibold">Bambi Companion</div>
+            <div class="font-mono text-xs text-gray-500">Session: local-a1b2c3d4</div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full gjallarhorn-pulse" style="background: #F55A5A"></span>
+            <span class="font-mono text-xs font-semibold text-red-600">WORKING</span>
+          </div>
+        </div>
+        <div class="border-t border-gray-100 pt-4 space-y-3">
+          <div class="flex items-start gap-3">
+            <span class="font-mono text-xs text-amber-600 shrink-0">▸ User</span>
+            <span class="text-sm text-gray-700">Build the goonchive archive with FastAPI backend...</span>
+          </div>
+          <div class="flex items-start gap-3">
+            <span class="font-mono text-xs text-blue-600 shrink-0">◂ Assistant</span>
+            <span class="text-sm text-gray-700">I'll create the FastAPI backend first, then the Android share target integration.</span>
+          </div>
+          <div class="flex items-start gap-3">
+            <span class="font-mono text-xs text-cyan-600 shrink-0">▸ Tool</span>
+            <span class="font-mono text-xs text-gray-600 bg-gray-50 px-2 py-1 rounded">write_file(path="backend/main.py", content="...")</span>
+          </div>
+          <div class="flex items-start gap-3">
+            <span class="font-mono text-xs text-emerald-600 shrink-0">◂ Result</span>
+            <span class="font-mono text-xs text-emerald-700">✓ Written 3.2KB</span>
+          </div>
+        </div>
+        <div class="border-t border-gray-100 pt-4 flex gap-2">
+          <button class="flex-1 py-2 bg-orange-500 text-white text-sm font-medium rounded-lg hover:bg-orange-600">⚔ Approve</button>
+          <button class="flex-1 py-2 bg-gray-100 text-red-600 text-sm font-medium rounded-lg hover:bg-gray-200 border border-red-300">🛡 Deny</button>
+          <button class="flex-1 py-2 bg-blue-500 text-white text-sm font-medium rounded-lg hover:bg-blue-600">📝 Prompt</button>
+        </div>
+      </div>
+    `;
+
+    // Action Cards
+    document.getElementById('action-cards').innerHTML = `
+      <div class="card bg-purple-900 rounded-xl p-5 border border-purple-700">
+        <div class="h-4 w-full rounded-t-xl mb-4" style="background: linear-gradient(90deg, #F25C2E, #2EB8E8, #2D1B4D);"></div>
+        <div class="text-white text-sm font-medium mb-2">Deploy to Staging</div>
+        <div class="text-purple-200 text-sm mb-3">Session local-e5f6g7h8 requests permission to deploy Daughters of Eden to staging.</div>
+        <div class="bg-purple-800/50 rounded-lg p-3 mb-3 text-xs">
+          <div class="flex justify-between"><span class="text-purple-300">Environment</span><span class="font-mono">staging</span></div>
+          <div class="flex justify-between"><span class="text-purple-300">Service</span><span class="font-mono">api.daughtersofeden.com</span></div>
+          <div class="flex justify-between"><span class="text-purple-300">Version</span><span class="font-mono">v2.4.1</span></div>
+        </div>
+        <div class="flex gap-2">
+          <button class="flex-1 py-2 bg-orange-500 text-white text-sm font-medium rounded-lg">⚔ Approve</button>
+          <button class="flex-1 py-2 bg-purple-700 text-red-300 text-sm font-medium rounded-lg border border-red-500">🛡 Deny</button>
+        </div>
+      </div>
+      <div class="card bg-purple-900 rounded-xl p-5 border border-purple-700">
+        <div class="h-4 w-full rounded-t-xl mb-4" style="background: linear-gradient(90deg, #F25C2E, #2EB8E8, #2D1B4D);"></div>
+        <div class="text-white text-sm font-medium mb-2">Gradle Check Complete</div>
+        <div class="text-purple-200 text-sm mb-3">Session local-i9j0k1l2 finished ./gradlew check</div>
+        <div class="bg-purple-800/50 rounded-lg p-3 mb-3 text-xs font-mono text-green-300 overflow-auto max-h-32">
+> Task :detekt
+No issues found.
+> Task :test
+All tests passed.
+BUILD SUCCESSFUL in 45s
+        </div>
+        <button class="w-full py-2 bg-purple-700 text-white text-sm font-medium rounded-lg hover:bg-purple-600">Expand Details</button>
+      </div>
+    `;
+
+    // Bottom Nav
+    document.getElementById('bottom-nav-demo').innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <button class="flex-1 py-2 bg-orange-500 text-white text-xs font-medium rounded-full">⚔ Approve</button>
+        <button class="flex-1 py-2 bg-purple-700 text-white text-xs font-medium rounded-full">📝 Prompt</button>
+        <button class="flex-1 py-2 bg-cyan-500 text-white text-xs font-medium rounded-full">🧭 Navigate</button>
+        <button class="flex-1 py-2 bg-purple-700 text-red-300 text-xs font-medium rounded-full border border-red-500">🛡 Deny</button>
+        <button class="flex-1 py-2 bg-purple-700 text-white text-xs font-medium rounded-full">⋯ More</button>
+      </div>
+    `;
+
+    // Action Buttons
+    const actionButtons = [
+      { label: '⚔ Approve (Hofund)', style: 'bg-orange-500 text-white hover:bg-orange-600', desc: 'Primary — Fire + Gold' },
+      { label: '🛡 Deny (Shield)', style: 'bg-white text-red-600 border border-red-400 hover:bg-red-50', desc: 'Destructive — Pearl + Ember' },
+      { label: '📝 Prompt (Horn)', style: 'bg-blue-600 text-white hover:bg-blue-700', desc: 'Secondary — Ice' },
+      { label: '🧭 Navigate (Gulltoppr)', style: 'bg-cyan-500 text-white hover:bg-cyan-600', desc: 'Navigation — Aether' },
+      { label: 'Tertiary (Gold)', style: 'bg-amber-100 text-amber-800 hover:bg-amber-200', desc: 'Brand — Gold outline' },
+      { label: 'Ghost', style: 'bg-transparent text-gray-600 hover:bg-gray-100', desc: 'Minimal' },
+    ];
+    document.getElementById('action-buttons').innerHTML = actionButtons.map(b => `
+      <button class="px-5 py-2.5 rounded-full text-sm font-medium transition-colors focus-ring ${b.style}">${b.label}</button>
+    `).join('');
+
+    // Status Badges
+    document.getElementById('status-badges').innerHTML = tokens.status.map(s => `
+      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold" style="background: ${s.value}; color: white;">
+        ${s.label}
+      </span>
+    `).join('');
+
+    // Himinbjörg Dashboard
+    document.getElementById('himinbjorg-dashboard').innerHTML = `
+      <div class="flex items-center justify-between p-3 bg-amber-50 rounded-lg">
+        <div class="font-semibold text-amber-800">Bambi Companion</div>
+        <div class="flex items-center gap-2 text-xs">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span>Thor Linked</span>
+        </div>
+      </div>
+      ${['Working', 'Waiting', 'Done', 'Idle'].map((s, i) => `
+        <div class="p-3 bg-white border border-gray-100 rounded-lg hover:border-amber-300 transition-colors">
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-mono text-xs text-gray-500">local-${['a1b2c3d4','e5f6g7h8','i9j0k1l2','m3n4o5p6'][i]}</span>
+            <span class="w-2 h-2 rounded-full ${s === 'Working' || s === 'Waiting' ? 'gjallarhorn-pulse' : ''}" style="background: ${statusColors[s]}"></span>
+          </div>
+          <div class="text-sm font-medium text-gray-900">Build the goonchive archive...</div>
+          <div class="text-xs text-gray-500">14:3${2+i}:${17+i*3}</div>
+        </div>
+      `).join('')}
+    `;
+
+    // Himinbjörg Focus
+    document.getElementById('himinbjorg-focus').innerHTML = `
+      <div class="space-y-3">
+        <div class="font-mono text-xs text-amber-600">▸ User</div>
+        <div class="text-sm text-gray-700">Build the goonchive archive with FastAPI backend and Android share target</div>
+        <div class="font-mono text-xs text-blue-600">◂ Assistant</div>
+        <div class="text-sm text-gray-700">I'll create the FastAPI backend first, then the Android share target integration.</div>
+        <div class="font-mono text-xs text-cyan-600">▸ Tool</div>
+        <div class="font-mono text-xs bg-gray-50 px-2 py-1 rounded">write_file(path="backend/main.py", content="...")</div>
+        <div class="font-mono text-xs text-emerald-600">◂ Result</div>
+        <div class="font-mono text-xs text-emerald-700">✓ Written 3.2KB</div>
+        <div class="border-t border-gray-100 pt-3 flex gap-2">
+          <button class="flex-1 py-2 bg-orange-500 text-white text-sm font-medium rounded-lg">⚔ Approve</button>
+          <button class="flex-1 py-2 bg-gray-100 text-red-600 text-sm font-medium rounded-lg border border-red-300">🛡 Deny</button>
+          <button class="flex-1 py-2 bg-blue-500 text-white text-sm font-medium rounded-lg">📝 Prompt</button>
+        </div>
+      </div>
+    `;
+
+    // Bifrost Deck
+    document.getElementById('bifrost-deck').innerHTML = `
+      <div class="p-3 bg-purple-900/50 backdrop-blur-sm rounded-xl border border-purple-700 text-cyan-300 text-sm font-medium">BIFROST • 2 actions awaiting passage</div>
+      <div class="space-y-3">
+        <div class="bg-purple-900/50 backdrop-blur-sm rounded-xl p-4 border border-purple-700">
+          <div class="h-2 w-full rounded mb-3" style="background: linear-gradient(90deg, #F25C2E, #2EB8E8, #2D1B4D);"></div>
+          <div class="text-white font-medium mb-1">Deploy to Staging</div>
+          <div class="text-purple-200 text-sm mb-2">Session requests permission to deploy to staging.</div>
+          <div class="flex gap-2">
+            <button class="flex-1 py-2 bg-orange-500 text-white text-xs font-medium rounded-lg">⚔ Approve</button>
+            <button class="flex-1 py-2 bg-purple-700 text-red-300 text-xs font-medium rounded-lg border border-red-500">🛡 Deny</button>
+          </div>
+        </div>
+        <div class="bg-purple-900/50 backdrop-blur-sm rounded-xl p-4 border border-purple-700">
+          <div class="h-2 w-full rounded mb-3" style="background: linear-gradient(90deg, #F25C2E, #2EB8E8, #2D1B4D);"></div>
+          <div class="text-white font-medium mb-1">Prompt: Clarify Schema</div>
+          <div class="text-purple-200 text-sm mb-2">Session needs clarification on database schema.</div>
+          <button class="w-full py-2 bg-cyan-500 text-white text-xs font-medium rounded-lg">📝 Send Prompt</button>
+        </div>
+      </div>
+    `;
+
+    // Bifrost Nav
+    document.getElementById('bifrost-nav').innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <button class="flex-1 py-2 bg-orange-500 text-white text-xs font-medium rounded-full">⚔ Approve</button>
+        <button class="flex-1 py-2 bg-purple-700 text-white text-xs font-medium rounded-full">📝 Prompt</button>
+        <button class="flex-1 py-2 bg-cyan-500 text-white text-xs font-medium rounded-full">🧭 Navigate</button>
+        <button class="flex-1 py-2 bg-purple-700 text-red-300 text-xs font-medium rounded-full border border-red-500">🛡 Deny</button>
+        <button class="flex-1 py-2 bg-purple-700 text-white text-xs font-medium rounded-full">⋯ More</button>
+      </div>
+    `;
+
+    // Flow Diagram
+    document.getElementById('flow-top').innerHTML = `
+      <div class="p-3 bg-amber-50 rounded-lg border border-amber-200"><strong>Header</strong><br><span class="text-xs text-gray-500">Project • Device • Time</span></div>
+      <div class="p-3 bg-white border border-gray-200 rounded-lg"><strong>Session Card</strong><br><span class="text-xs text-gray-500">Idle • Working • Waiting</span></div>
+      <div class="p-3 bg-white border border-gray-200 rounded-lg"><strong>Session Card</strong><br><span class="text-xs text-gray-500">Done • Error</span></div>
+      <div class="p-3 bg-amber-100 border border-amber-300 rounded-lg"><strong>FOCUS MODE</strong><br><span class="text-xs text-gray-500">Expanded conversation</span></div>
+    `;
+
+    document.getElementById('flow-bottom').innerHTML = `
+      <div class="p-3 bg-purple-100 border border-purple-200 rounded-lg"><strong>Header</strong><br><span class="text-xs text-gray-500">BIFROST • N actions</span></div>
+      <div class="p-3 bg-purple-900/10 border border-purple-200 rounded-lg"><strong>Action Card</strong><br><span class="text-xs text-gray-500">Approval • Expandable</span></div>
+      <div class="p-3 bg-purple-900/10 border border-purple-200 rounded-lg"><strong>Action Card</strong><br><span class="text-xs text-gray-500">Prompt • Tool Output</span></div>
+      <div class="p-3 bg-purple-900 border border-purple-700 rounded-lg"><strong>BOTTOM NAV</strong><br><span class="text-xs text-gray-500">⚔ 📝 🧭 🛡 ⋯</span></div>
+    `;
+
+    // Tokens
+    document.getElementById('tokens-spacing').innerHTML = tokens.spacing.map(s => `<div class="flex justify-between"><dt>${s.name}</dt><dd>${s.value}</dd><dd class="text-gray-500">${s.desc || ''}</dd></div>`).join('');
+    document.getElementById('tokens-radius').innerHTML = tokens.radius.map(r => `<div class="flex justify-between"><dt>${r.name}</dt><dd>${r.value}</dd><dd class="text-gray-500">${r.usage}</dd></div>`).join('');
+    document.getElementById('tokens-elevation').innerHTML = tokens.elevation.map(e => `<div class="flex justify-between"><dt>${e.name}</dt><dd>${e.value}</dd><dd class="text-gray-500">${e.usage}</dd></div>`).join('');
+    document.getElementById('tokens-layout').innerHTML = tokens.layout.map(l => `<div class="flex justify-between"><dt>${l.name}</dt><dd>${l.value}</dd><dd class="text-gray-500">${l.desc || ''}</dd></div>`).join('');
+    document.getElementById('tokens-motion').innerHTML = tokens.motion.durations.map(m => `<div class="flex justify-between"><dt>${m.name}</dt><dd>${m.value}</dd><dd class="text-gray-500">${m.desc}</dd></div>`).join('');
+    document.getElementById('tokens-icons').innerHTML = tokens.icons.map(i => `<div class="flex justify-between"><dt>${i.name}</dt><dd>${i.value}</dd><dd class="text-gray-500">${i.desc || ''}</dd></div>`).join('');
+
+    document.getElementById('css-vars').textContent = cssVars;
+
+    // ============================================
+    // INTERACTIONS
+    // ============================================
+
+    // Tab switching
+    const tabButtons = document.querySelectorAll('.tab-btn');
+    const tabPanels = document.querySelectorAll('.tab-panel');
+
+    function switchTab(tabId) {
+      tabButtons.forEach(btn => {
+        const isActive = btn.dataset.tab === tabId;
+        btn.classList.toggle('bg-amber-500', isActive);
+        btn.classList.toggle('text-white', isActive);
+        btn.classList.toggle('bg-transparent', !isActive);
+        btn.classList.toggle('text-gray-600', !isActive);
+        btn.setAttribute('aria-selected', isActive);
+      });
+      tabPanels.forEach(panel => {
+        panel.classList.toggle('hidden', panel.id !== `tab-${tabId}`);
+      });
+      window.scrollTo(0, 0);
+    }
+
+    tabButtons.forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Theme toggle
+    let isNight = false;
+    const themeToggle = document.getElementById('theme-toggle');
+    const sunIcon = document.getElementById('sun-icon');
+    const moonIcon = document.getElementById('moon-icon');
+    const root = document.documentElement;
+
+    function applyTheme(night) {
+      isNight = night;
+      if (night) {
+        root.style.setProperty('--surface-primary', '#0B0E14');
+        root.style.setProperty('--surface-elevated', '#141A24');
+        root.style.setProperty('--content-primary', '#D8E2F0');
+        root.style.setProperty('--content-secondary', '#7B8AA3');
+        root.style.setProperty('--heimdall-gold', '#F5C842');
+        root.style.setProperty('--heimdall-gold-dim', '#D4A82A');
+        root.style.setProperty('--bifrost-fire', '#FF6B4A');
+        root.style.setProperty('--bifrost-aether', '#6EE7FF');
+        root.style.setProperty('--threshold-pulse', '#5AA9FF');
+        root.style.setProperty('--threshold-harmony', '#5FD38D');
+        root.style.setProperty('--divider-subtle', '#232C3B');
+        root.style.setProperty('--divider-strong', '#2D3A4D');
+        root.style.setProperty('--threshold-glint', '#6EE7FF');
+        root.style.setProperty('--threshold-warning', '#FFB454');
+        root.style.setProperty('--bifrost-ember', '#FF4444');
+        document.body.classList.remove('bg-himinbjorg');
+        document.body.classList.add('bg-bifrost');
+        sunIcon.classList.add('hidden');
+        moonIcon.classList.remove('hidden');
+      } else {
+        root.style.removeProperty('--surface-primary');
+        root.style.removeProperty('--surface-elevated');
+        root.style.removeProperty('--content-primary');
+        root.style.removeProperty('--content-secondary');
+        root.style.removeProperty('--heimdall-gold');
+        root.style.removeProperty('--heimdall-gold-dim');
+        root.style.removeProperty('--bifrost-fire');
+        root.style.removeProperty('--bifrost-aether');
+        root.style.removeProperty('--threshold-pulse');
+        root.style.removeProperty('--threshold-harmony');
+        root.style.removeProperty('--divider-subtle');
+        root.style.removeProperty('--divider-strong');
+        root.style.removeProperty('--threshold-glint');
+        root.style.removeProperty('--threshold-warning');
+        root.style.removeProperty('--bifrost-ember');
+        document.body.classList.add('bg-himinbjorg');
+        document.body.classList.remove('bg-bifrost');
+        sunIcon.classList.remove('hidden');
+        moonIcon.classList.add('hidden');
+      }
+      // Re-render color swatches for night mode
+      document.getElementById('night-colors').innerHTML = tokens.night.map(renderColorSwatch).join('');
+    }
+
+    themeToggle.addEventListener('click', () => applyTheme(!isNight));
+
+    // Bridge crossing demo
+    const crossingBtn = document.getElementById('demo-crossing');
+    const crossingTarget = document.getElementById('crossing-target');
+    crossingBtn.addEventListener('click', () => {
+      crossingTarget.classList.remove('opacity-0', 'translate-y-5');
+      crossingTarget.classList.add('opacity-100', 'translate-y-0');
+      setTimeout(() => {
+        crossingTarget.classList.add('opacity-0', 'translate-y-5');
+        crossingTarget.classList.remove('opacity-100', 'translate-y-0');
+      }, 2000);
+    });
+
+    // Bifrost particles
+    function createParticles(containerId, count = 20) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      for (let i = 0; i < count; i++) {
+        const p = document.createElement('div');
+        p.className = 'particle';
+        p.style.cssText = `
+          left: ${Math.random() * 100}%;
+          top: ${20 + Math.random() * 60}%;
+          width: ${2 + Math.random() * 3}px;
+          height: ${2 + Math.random() * 3}px;
+          animation-delay: ${Math.random() * 8}s;
+          animation-duration: ${6 + Math.random() * 4}s;
+        `;
+        container.appendChild(p);
+      }
+    }
+    createParticles('bifrost-demo', 25);
+    createParticles('bifrost-screen-particles', 15);
+
+    // Copy CSS
+    document.getElementById('copy-css').addEventListener('click', async () => {
+      await navigator.clipboard.writeText(cssVars);
+      const btn = document.getElementById('copy-css');
+      const original = btn.textContent;
+      btn.textContent = 'Copied!';
+      btn.classList.add('bg-emerald-500');
+      setTimeout(() => {
+        btn.textContent = original;
+        btn.classList.remove('bg-emerald-500');
+      }, 2000);
+    });
+
+    // Keyboard navigation for tabs
+    document.addEventListener('keydown', (e) => {
+      if (e.key >= '1' && e.key <= '7') {
+        const tabs = ['overview', 'colors', 'typography', 'motion', 'components', 'screens', 'tokens'];
+        const idx = parseInt(e.key) - 1;
+        if (tabs[idx]) switchTab(tabs[idx]);
+      }
+      if (e.key === 'd' || e.key === 'D') {
+        applyTheme(!isNight);
+      }
+    });
+
+    // Initialize
+    applyTheme(false);
+    switchTab('overview');
+
+    // Respect prefers-reduced-motion
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (mediaQuery.matches) {
+      document.documentElement.style.setProperty('--animation-duration', '0.01ms');
+    }
+  </script>
+</body>
+</html>

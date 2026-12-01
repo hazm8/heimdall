@@ -1,0 +1,437 @@
+/*
+ * Heimdall Visual Effects — Bifrost Gradient, Shimmer, Ambient Motion
+ * Canvas-based backgrounds for mythological atmosphere.
+ */
+
+package com.hazm8.heimdall.ui.visuals
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Shader
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.AndroidPath
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.brush
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.px
+import com.hazm8.heimdall.ui.theme.heimdallColors
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.random.Random
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BIFROST THREE-BAND GRADIENT BACKGROUND
+// Animated with Perlin-noise-inspired displacement
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+fun BifrostBackground(
+    modifier: Modifier = Modifier,
+    darkTheme: Boolean = true
+) {
+    val colors = heimdallColors()
+    val infiniteTransition = rememberInfiniteTransition(label = "bifrost_bg")
+    
+    // Shimmer phase: 0→1 over 8 seconds, loops
+    val shimmerPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(8000, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Restart
+        ),
+        label = "shimmerPhase"
+    )
+
+    // Fire flicker: subtle 0.8→1.0 over 0.5s
+    val fireFlicker by infiniteTransition.animateFloat(
+        initialValue = 0.9f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(500, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "fireFlicker"
+    )
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val width = size.width
+        val height = size.height
+
+        // Band heights: Fire 20%, Aether 60%, Void 20%
+        val fireHeight = height * 0.2f
+        val aetherHeight = height * 0.6f
+        val voidHeight = height * 0.2f
+
+        // ─── Band 1: FIRE (top) — Burning red/orange, deters giants ───
+        val fireColors = if (darkTheme) {
+            intArrayOf(
+                Color(0xFFB33A00).toArgb(), // Ember
+                Color(0xFFF25C2E).toArgb(), // Fire
+                Color(0xFFF57A3D).toArgb(), // Fire Night
+                Color(0xFFB33A00).toArgb()
+            )
+        } else {
+            intArrayOf(
+                Color(0xFF8C3000).toArgb(),
+                Color(0xFFF25C2E).toArgb(),
+                Color(0xFFF2D42E).toArgb(), // Gold highlight
+                Color(0xFF8C3000).toArgb()
+            )
+        }
+
+        val fireShader = ShaderBrush(
+            LinearGradient(
+                start = Offset(0f, 0f),
+                end = Offset(width, fireHeight),
+                colors = fireColors,
+                positions = floatArrayOf(0f, 0.3f, 0.7f, 1f),
+                tileMode = Shader.TileMode.CLAMP
+            )
+        )
+
+        // Fire band with subtle wave displacement
+        val firePath = Path().apply {
+            moveTo(0f, 0f)
+            lineTo(width, 0f)
+            lineTo(width, fireHeight)
+            // Bottom edge: sine wave for "burning" effect
+            var x = width
+            while (x >= 0) {
+                val waveOffset = sin((x / width * 4 * PI) + (shimmerPhase * 2 * PI)) * 3f * fireFlicker
+                lineTo(x, fireHeight + waveOffset)
+                x -= 5f
+            }
+            lineTo(0f, fireHeight)
+            close()
+        }
+        drawPath(firePath, brush = fireShader)
+
+        // ─── Band 2: AETHER (middle) — Shimmering cyan/blue, water/air ───
+        val aetherTop = fireHeight
+        val aetherBottom = aetherTop + aetherHeight
+
+        val aetherColors = if (darkTheme) {
+            intArrayOf(
+                Color(0xFF0D8BB8).toArgb(), // Aether Deep
+                Color(0xFF2EB8E8).toArgb(), // Aether
+                Color(0xFF3ED0F0).toArgb(), // Aether Night
+                Color(0xFF8FD8F5).toArgb(), // Aether Dim
+                Color(0xFF0D8BB8).toArgb()
+            )
+        } else {
+            intArrayOf(
+                Color(0xFF2D8BB8).toArgb(),
+                Color(0xFFA8CCE6).toArgb(), // Ice
+                Color(0xFF2EB8E8).toArgb(),
+                Color(0xFF3D8BB8).toArgb(),
+                Color(0xFF2D8BB8).toArgb()
+            )
+        }
+
+        val aetherShader = ShaderBrush(
+            LinearGradient(
+                start = Offset(0f, aetherTop),
+                end = Offset(width, aetherBottom),
+                colors = aetherColors,
+                positions = floatArrayOf(0f, 0.2f, 0.5f, 0.8f, 1f),
+                tileMode = Shader.TileMode.CLAMP
+            )
+        )
+
+        // Aether band with perlin-like displacement on both edges
+        val aetherPath = Path().apply {
+            moveTo(0f, aetherTop)
+            // Top edge: displaced from fire band
+            var x = 0f
+            while (x <= width) {
+                val displacement = sin((x / width * 3 * PI) + (shimmerPhase * 1.5 * PI)) * 2f
+                lineTo(x, aetherTop + displacement)
+                x += 5f
+            }
+            lineTo(width, aetherBottom)
+            // Bottom edge: displaced toward void
+            x = width
+            while (x >= 0) {
+                val displacement = cos((x / width * 2.5 * PI) + (shimmerPhase * 1.2 * PI)) * 2f
+                lineTo(x, aetherBottom + displacement)
+                x -= 5f
+            }
+            lineTo(0f, aetherTop)
+            close()
+        }
+        drawPath(aetherPath, brush = aetherShader)
+
+        // ─── Band 3: VOID (bottom) — Deep purple, mystery ───
+        val voidTop = aetherBottom
+
+        val voidColors = if (darkTheme) {
+            intArrayOf(
+                Color(0xFF2D1B4D).toArgb(), // Void
+                Color(0xFF4A3578).toArgb(), // Void Rise
+                Color(0xFF2D1B4D).toArgb()
+            )
+        } else {
+            intArrayOf(
+                Color(0xFF1A1030).toArgb(),
+                Color(0xFF2D1B4D).toArgb(),
+                Color(0xFF1A1030).toArgb()
+            )
+        }
+
+        val voidShader = ShaderBrush(
+            LinearGradient(
+                start = Offset(0f, voidTop),
+                end = Offset(width, height),
+                colors = voidColors,
+                positions = floatArrayOf(0f, 0.5f, 1f),
+                tileMode = Shader.TileMode.CLAMP
+            )
+        )
+
+        val voidPath = Path().apply {
+            moveTo(0f, voidTop)
+            // Top edge: displaced from aether
+            var x = 0f
+            while (x <= width) {
+                val displacement = sin((x / width * 2 * PI) + (shimmerPhase * PI)) * 1.5f
+                lineTo(x, voidTop + displacement)
+                x += 5f
+            }
+            lineTo(width, height)
+            lineTo(0f, height)
+            close()
+        }
+        drawPath(voidPath, brush = voidShader)
+
+        // ─── Ambient particles: Tiny glimmer motes in aether band ───
+        drawAetherParticles(width, aetherTop, aetherBottom, shimmerPhase, colors)
+
+        // ─── Hinge indicator: Subtle line at center (for Thor dual-screen) ───
+        drawHingeIndicator(width, height, colors)
+    }
+}
+
+private fun DrawScope.drawAetherParticles(
+    width: Float,
+    aetherTop: Float,
+    aetherBottom: Float,
+    phase: Float,
+    colors: HeimdallColorTokens
+) {
+    // Deterministic pseudo-random particles based on phase
+    val particleCount = 30
+    val paint = android.graphics.Paint().apply {
+        isAntiAlias = true
+        style = android.graphics.Paint.Style.FILL
+    }
+
+    (0 until particleCount).forEach { i ->
+        // Deterministic position from index
+        val seed = (i * 73856093).toLong()
+        val random = Random(seed)
+
+        val baseX = (random.nextFloat() * width)
+        val baseY = aetherTop + (random.nextFloat() * (aetherBottom - aetherTop))
+
+        // Animate: slow drift + shimmer
+        val driftX = sin(phase * 2 * PI + i * 0.7f) * 8f
+        val driftY = cos(phase * 1.5 * PI + i * 0.5f) * 4f
+        val alpha = (0.3f + 0.4f * sin(phase * 4 * PI + i * 1.2f)).coerceIn(0.1f, 0.8f)
+        val size = 1f + random.nextFloat() * 2f
+
+        val x = baseX + driftX
+        val y = baseY + driftY
+
+        if (x >= 0 && x <= width && y >= aetherTop && y <= aetherBottom) {
+            paint.color = colors.bifrostAether.copy(alpha = alpha).toArgb()
+            drawContext.canvas.nativeCanvas?.drawCircle(x, y, size, paint)
+        }
+    }
+}
+
+private fun DrawScope.drawHingeIndicator(
+    width: Float,
+    height: Float,
+    colors: HeimdallColorTokens
+) {
+    // Subtle hinge line at vertical center (for reference only)
+    val hingeY = height / 2f
+    val paint = android.graphics.Paint().apply {
+        color = colors.dividerSubtle.copy(alpha = 0.3f).toArgb()
+        strokeWidth = 1f.dp.toPx()
+        style = android.graphics.Paint.Style.STROKE
+        pathEffect = android.graphics.DashPathEffect(floatArrayOf(8f, 16f), 0f)
+    }
+    drawContext.canvas.nativeCanvas?.drawLine(0f, hingeY, width, hingeY, paint)
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// HIMINBJORG BACKGROUND — Watchtower Cliffs at Dawn
+// Subtle vertical gradient, minimal motion
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+fun HiminbjorgBackground(
+    modifier: Modifier = Modifier,
+    darkTheme: Boolean = false
+) {
+    val colors = heimdallColors()
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val width = size.width
+        val height = size.height
+
+        // Vertical gradient: White → Pearl → Mist (dawn on cliffs)
+        val gradientColors = if (darkTheme) {
+            intArrayOf(
+                colors.bifrostVoid.toArgb(),
+                colors.bifrostVoidRise.toArgb(),
+                colors.bifrostVoid.toArgb()
+            )
+        } else {
+            intArrayOf(
+                colors.heimdallWhite.toArgb(),
+                colors.heimdallPearl.toArgb(),
+                colors.heimdallMist.toArgb()
+            )
+        }
+
+        val shader = ShaderBrush(
+            androidx.compose.ui.graphics.LinearGradient(
+                start = androidx.compose.ui.geometry.Offset(0f, 0f),
+                end = androidx.compose.ui.geometry.Offset(0f, height),
+                colors = gradientColors,
+                positions = floatArrayOf(0f, 0.5f, 1f),
+                tileMode = Shader.TileMode.CLAMP
+            )
+        )
+
+        drawRect(brush = shader, size = size)
+
+        // Subtle horizontal strata lines (cliff layers)
+        if (!darkTheme) {
+            val paint = android.graphics.Paint().apply {
+                color = colors.dividerSubtle.copy(alpha = 0.15f).toArgb()
+                strokeWidth = 0.5f.dp.toPx()
+                style = android.graphics.Paint.Style.STROKE
+            }
+            val strataCount = 12
+            (1..strataCount).forEach { i ->
+                val y = (height * i / (strataCount + 1)).toFloat()
+                val variance = sin(i * 0.8f) * 3f
+                drawContext.canvas.nativeCanvas?.drawLine(
+                    0f, y + variance, width, y - variance, paint
+                )
+            }
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// GJALLARHORN PULSE — Animated status indicator
+// Used on session status icons for Working/Waiting
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+fun GjallarhornPulse(
+    modifier: Modifier = Modifier,
+    isActive: Boolean,
+    color: Color = heimdallColors().thresholdPulse,
+    size: androidx.compose.ui.unit.Dp = 24.dp
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "gjallarhorn_pulse")
+
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 0.8f,
+        targetValue = 1.2f,
+        animationSpec = if (isActive) {
+            infiniteRepeatable(
+                animation = tween(1000, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0.0f, 0.6f, 1.0f)),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+            )
+        } else {
+            androidx.compose.animation.core.snap()
+        },
+        label = "pulseScale"
+    )
+
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.4f,
+        targetValue = 1f,
+        animationSpec = if (isActive) {
+            infiniteRepeatable(
+                animation = tween(1000, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0.0f, 0.6f, 1.0f)),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+            )
+        } else {
+            androidx.compose.animation.core.snap()
+        },
+        label = "pulseAlpha"
+    )
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                scaleX = pulseScale
+                scaleY = pulseScale
+                alpha = pulseAlpha
+            }
+            .background(color, androidx.compose.ui.graphics.CircleShape)
+    )
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BRIDGE CROSSING TRANSITION — Screen transition animation
+// Used when moving from Focus Mode (Top) to Action Deck (Bottom)
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+fun BridgeCrossingTransition(
+    content: @Composable (progress: Float) -> Unit,
+    isForward: Boolean,
+    onComplete: () -> Unit
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "bridge_crossing")
+
+    val progress by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = if (isForward) 300 else 250,
+            easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.46f, 0.45f, 0.94f)
+        ),
+        label = "crossingProgress"
+    )
+
+    // Trigger completion callback
+    androidx.compose.runtime.LaunchedEffect(progress) {
+        if (progress >= 1f) {
+            onComplete()
+        }
+    }
+
+    content(progress)
+}
