@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
         // The DecorView does not exist yet in onCreate; insetsController would NPE.
         window.decorView.post { goFullScreen() }
         val credentials = DeviceCredentials(this)
-        credentials.load()?.let { connect(it) } ?: startSetup(credentials)
+        credentials.load()?.let { connect(it) } ?: startSetup(credentials, credentials.loadError)
         setContent {
             // Always enabled: the system back gesture never leaves the app, it only steps
             // back from Focus Mode. Exiting is the user's business, not a stray press.
@@ -86,11 +86,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** No token (first run, or revoked): ask for the address and the Pairing Code. */
-    private fun startSetup(credentials: DeviceCredentials) {
-        credentials.clear()
+    /**
+     * No token (first run, or revoked): ask for the address and the Pairing Code.
+     *
+     * The stored token is left alone: only a successful pairing replaces it, so tapping
+     * "Pair again" after a transient failure cannot destroy a token that still works.
+     */
+    private fun startSetup(
+        credentials: DeviceCredentials,
+        notice: String? = null,
+    ) {
         state = null
-        val pairing = SetupState()
+        val pairing = SetupState(notice)
         setup = pairing
         showDeck(focusable = true) {
             SetupDeck(pairing, onPair = { pairing.pair(scope) { paired -> onPaired(paired, credentials) } })
@@ -141,8 +148,12 @@ class MainActivity : ComponentActivity() {
      */
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         val live = state
-        val isStick = event.source and InputDevice.SOURCE_JOYSTICK != 0
-        return (live != null && isStick && onStick(event, live)) || super.onGenericMotionEvent(event)
+        // SOURCE_GAMEPAD (0x401) carries no SOURCE_CLASS_JOYSTICK bit, so a guard on
+        // SOURCE_JOYSTICK alone dropped every stick event a gamepad sent.
+        val fromPad =
+            event.isFromSource(InputDevice.SOURCE_JOYSTICK) ||
+                event.isFromSource(InputDevice.SOURCE_GAMEPAD)
+        return (live != null && fromPad && onStick(event, live)) || super.onGenericMotionEvent(event)
     }
 
     /** Sticks are inert in Focus Mode, like the D-pad. */
@@ -151,7 +162,11 @@ class MainActivity : ComponentActivity() {
         state: HeimdallAppState,
     ): Boolean {
         if (state.screen == Screen.Dashboard) {
-            stepSelection(event.getAxisValue(MotionEvent.AXIS_Y), state)
+            // Some pads report the D-pad as a hat axis instead of KEYCODE_DPAD_* keys;
+            // whichever of stick and hat is pushed further drives the Selection.
+            val stick = event.getAxisValue(MotionEvent.AXIS_Y)
+            val hat = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+            stepSelection(if (abs(stick) >= abs(hat)) stick else hat, state)
             scrollBackground(event.getAxisValue(MotionEvent.AXIS_RZ), state)
         }
         return true
@@ -162,12 +177,7 @@ class MainActivity : ComponentActivity() {
         vertical: Float,
         state: HeimdallAppState,
     ) {
-        val direction =
-            when {
-                vertical > STICK_THRESHOLD -> 1
-                vertical < -STICK_THRESHOLD -> -1
-                else -> 0
-            }
+        val direction = axisDirection(vertical)
         if (direction != 0 && direction != stickDirection) state.moveSelection(direction)
         stickDirection = direction
     }
@@ -302,6 +312,14 @@ private val BACK_KEYS = setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_B)
 
 /** Left-stick deflection that counts as a push, in the -1..1 axis range. */
 private const val STICK_THRESHOLD = 0.6f
+
+/** -1 or 1 past the deadzone, else 0: the stick and the D-pad hat latch alike. */
+internal fun axisDirection(vertical: Float): Int =
+    when {
+        vertical > STICK_THRESHOLD -> 1
+        vertical < -STICK_THRESHOLD -> -1
+        else -> 0
+    }
 
 /** Right-stick deflection that starts scrolling, so a resting thumb does not creep. */
 private const val STICK_SCROLL_THRESHOLD = 0.15f

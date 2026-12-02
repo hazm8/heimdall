@@ -44,13 +44,14 @@ import kotlinx.coroutines.launch
  * it. See GLOSSARY.md:Pairing Code.
  */
 class SetupState(
+    initialNotice: String? = null,
     private val pairWith: suspend (String, String) -> Pairing = BifrostPairing()::pair,
 ) {
     var address by mutableStateOf("")
     var code by mutableStateOf("")
     var busy by mutableStateOf(false)
         private set
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf(initialNotice)
         private set
 
     val ready: Boolean

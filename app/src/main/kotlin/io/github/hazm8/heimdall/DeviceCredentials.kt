@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -33,12 +34,24 @@ class DeviceCredentials(
 
     private val prefs = context.applicationContext.getSharedPreferences("bifrost", Context.MODE_PRIVATE)
 
+    /**
+     * Why [load] came back null, for the Setup screen: a token that could not be unsealed
+     * is worth telling the user about, since pairing again is the only cure.
+     */
+    var loadError: String? = null
+        private set
+
     fun load(): Stored? {
         val endpoint = prefs.getString(ENDPOINT, null)
         val sealed = prefs.getString(TOKEN, null)
-        val token = sealed?.let { runCatching { unseal(it) }.getOrNull() }
+        val unsealed = sealed?.let { runCatching { unseal(it) } }
+        val token = unsealed?.getOrNull()
         // A token that will not unseal is worse than none: forget it rather than fail forever.
-        if (sealed != null && token == null) clear()
+        if (unsealed?.isFailure == true) {
+            Log.e(TAG, "Stored device token could not be unsealed; discarding it", unsealed.exceptionOrNull())
+            loadError = "The stored token could not be read. Pair again."
+            clear()
+        }
         return if (endpoint == null || token == null) {
             null
         } else {
@@ -90,6 +103,7 @@ class DeviceCredentials(
     private fun b64(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
 
     private companion object {
+        const val TAG = "Heimdall"
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "heimdall-device-token"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
