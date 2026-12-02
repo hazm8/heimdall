@@ -30,7 +30,11 @@ android {
     }
 
     testOptions {
-        unitTests.all { it.useJUnitPlatform() }
+        unitTests {
+            all { it.useJUnitPlatform() }
+            // HeimdallAppState logs through android.util.Log; the JVM tests get no-ops.
+            isReturnDefaultValues = true
+        }
     }
 
     lint {

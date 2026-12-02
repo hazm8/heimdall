@@ -4,6 +4,8 @@ import io.github.hazm8.heimdall.core.AgentMessage
 import io.github.hazm8.heimdall.core.Screen
 import io.github.hazm8.heimdall.core.SessionStatus
 import io.github.hazm8.heimdall.link.FakeGateway
+import io.github.hazm8.heimdall.link.HermesGateway
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -125,4 +127,70 @@ class SessionLifecycleTest {
             assertEquals("", state.draft)
             assertEquals(afterSend, state.transcripts.getValue(id))
         }
+
+    @Test
+    fun `a rested Selection is prefetched, and a flick fires no fetches`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val state = HeimdallAppState(FakeGateway(now = { 1_000L }), this)
+            val first = state.selectionId!!
+            val second = state.dashboardSessions().last().id
+            assertFalse(second in state.transcripts)
+
+            // A movement waits out the debounce before fetching.
+            state.select(second)
+            testScheduler.advanceTimeBy(PREFETCH_DEBOUNCE_MS - 1)
+            assertFalse(second in state.transcripts)
+            testScheduler.advanceTimeBy(1)
+            testScheduler.runCurrent()
+            assertTrue(second in state.transcripts)
+
+            // Flicking through rows restarts the wait, so only the last row is fetched.
+            val third = state.dashboardSessions().first { it.id !in listOf(first, second) }.id
+            state.select(third)
+            testScheduler.advanceTimeBy(PREFETCH_DEBOUNCE_MS - 1)
+            state.select(second)
+            testScheduler.advanceTimeBy(PREFETCH_DEBOUNCE_MS)
+            testScheduler.runCurrent()
+            assertTrue(third !in state.transcripts)
+        }
+
+    @Test
+    fun `opening Focus on a cached Transcript shows it and clears nothing`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val fake = FakeGateway(now = { 1_000L })
+            // The first fetch fills the cache; the second hangs until the test says so,
+            // to catch the window where a refresh is in flight.
+            val refresh = CompletableDeferred<Unit>()
+            var fetches = 0
+            val state =
+                HeimdallAppState(
+                    object : HermesGateway by fake {
+                        override suspend fun getTranscript(sessionId: String): List<AgentMessage> {
+                            if (fetches++ > 0) refresh.await()
+                            return fake.getTranscript(sessionId)
+                        }
+                    },
+                    this,
+                )
+            val id = state.selection()!!.id
+            state.openFocus()
+            assertTrue(state.transcripts.getValue(id).isNotEmpty())
+
+            // Re-opening while the refresh is in flight keeps the cached rows showing.
+            state.openFocus()
+            assertTrue(state.transcripts.getValue(id).isNotEmpty())
+            refresh.complete(Unit)
+            testScheduler.runCurrent()
+            assertTrue(state.transcripts.getValue(id).isNotEmpty())
+        }
+
+    @Test
+    fun `the landing index is the newest message plus the Approval row`() {
+        // A long Transcript lands on its last message with no Approval pending.
+        assertEquals(119, transcriptLastIndex(119, waitingOnApproval = false))
+        // The Approval card is one row past the newest message when it renders.
+        assertEquals(120, transcriptLastIndex(119, waitingOnApproval = true))
+        // Nothing yet loaded: nothing to land on.
+        assertEquals(0, transcriptLastIndex(0, waitingOnApproval = false))
+    }
 }

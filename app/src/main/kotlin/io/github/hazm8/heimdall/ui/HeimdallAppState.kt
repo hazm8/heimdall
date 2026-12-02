@@ -1,5 +1,7 @@
 package io.github.hazm8.heimdall.ui
 
+import android.os.SystemClock
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,6 +12,8 @@ import io.github.hazm8.heimdall.core.SessionStatus
 import io.github.hazm8.heimdall.core.dashboardOrder
 import io.github.hazm8.heimdall.link.HermesGateway
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -54,6 +58,28 @@ class HeimdallAppState(
         private set
 
     private var subscribed = false
+
+    /** One movement of the Selection, wherever it comes from. */
+    private fun changeSelection(id: String) {
+        selectionId = id
+        schedulePrefetch(id)
+    }
+
+    private var prefetchJob: Job? = null
+
+    /**
+     * Prefetch the Selection's Transcript once it has rested: flicking through rows must
+     * not fire a session.history per row, so each movement restarts one debounced wait.
+     * Cached Sessions are left alone — the fetch only buys a fast Focus Mode open.
+     */
+    private fun schedulePrefetch(sessionId: String) {
+        prefetchJob?.cancel()
+        prefetchJob =
+            scope.launch {
+                delay(PREFETCH_DEBOUNCE_MS)
+                if (transcripts[sessionId] == null) loadTranscript(sessionId)
+            }
+    }
 
     init {
         load()
@@ -104,7 +130,7 @@ class HeimdallAppState(
     fun dashboardSessions(): List<Session> = sessions.dashboardOrder()
 
     fun select(id: String) {
-        if (sessions.any { it.id == id }) selectionId = id
+        if (sessions.any { it.id == id }) changeSelection(id)
     }
 
     fun moveSelection(offset: Int) {
@@ -112,7 +138,7 @@ class HeimdallAppState(
         val index = rows.indexOfFirst { it.id == selectionId }
         if (index == -1) return
         val next = (index + offset).coerceIn(rows.indices)
-        selectionId = rows[next].id
+        changeSelection(rows[next].id)
     }
 
     /**
@@ -131,6 +157,7 @@ class HeimdallAppState(
                 starts.lastOrNull { it < index } ?: starts.last()
             }
         selectionId = rows[next].id
+        schedulePrefetch(rows[next].id)
     }
 
     /**
@@ -144,7 +171,7 @@ class HeimdallAppState(
         val withAttention = dashboardSessions().filter { it.demandsAttention }
         if (withAttention.isEmpty()) return
         val current = withAttention.indexOfFirst { it.id == selectionId }
-        selectionId = withAttention[(current + 1).mod(withAttention.size)].id
+        changeSelection(withAttention[(current + 1).mod(withAttention.size)].id)
     }
 
     fun openFocus() {
@@ -207,7 +234,16 @@ class HeimdallAppState(
     }
 
     private fun loadTranscript(sessionId: String) {
-        scope.launch { transcripts = transcripts + (sessionId to gateway.getTranscript(sessionId)) }
+        scope.launch {
+            // The round trip we can't hide: logged so the Focus Mode open cost is greppable
+            // on the Thor — the tag finds it, the row count says whether size is the cost.
+            val startedAt = SystemClock.elapsedRealtime()
+            val messages = gateway.getTranscript(sessionId)
+            val elapsedMs = SystemClock.elapsedRealtime() - startedAt
+            // The id is hashed, never the Session name: no content in logs (ADR-0003).
+            Log.i(TIMING_TAG, "session.history ${messages.size} rows in $elapsedMs ms")
+            transcripts = transcripts + (sessionId to messages)
+        }
     }
 
     private fun onSessionChanged(changed: Session) {
@@ -220,3 +256,9 @@ fun Session.canInterrupt(): Boolean = status == SessionStatus.Working
 
 /** True when the Selection has an Approval waiting on the user. */
 fun Session.isWaitingOnApproval(): Boolean = status == SessionStatus.Waiting && approvalId != null
+
+/** How long the Selection must rest before its Transcript is prefetched. */
+internal const val PREFETCH_DEBOUNCE_MS = 300L
+
+/** Grep this tag on the Thor for the session.history timing lines. */
+private const val TIMING_TAG = "Heimdall.FocusTiming"

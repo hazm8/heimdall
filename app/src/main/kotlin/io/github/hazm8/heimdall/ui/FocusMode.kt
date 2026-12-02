@@ -79,12 +79,16 @@ private fun Transcript(
 ) {
     val messages = state.transcripts[session.id].orEmpty()
     val listState = rememberLazyListState()
-    // Catch up, don't scroll: the view opens on the newest row. Only the first arrival
-    // jumps, so reading back through a live Session is not yanked to the bottom.
+    // Catch up, don't scroll: the view opens on the newest row. The index is driven by the
+    // data itself — messages.size plus the Approval row — because layoutInfo's item count
+    // is still 0 on first arrival and relying on it landed the view at the top. Only the
+    // first arrival jumps, so reading back through a live Session is not yanked to the
+    // bottom.
     var landed by remember(session.id) { mutableStateOf(false) }
-    LaunchedEffect(messages.size, session.isWaitingOnApproval()) {
-        if (landed || listState.layoutInfo.totalItemsCount == 0) return@LaunchedEffect
-        listState.scrollToItem(listState.layoutInfo.totalItemsCount - 1)
+    val lastIndex = transcriptLastIndex(messages.size, session.isWaitingOnApproval())
+    LaunchedEffect(lastIndex) {
+        if (landed || lastIndex == 0) return@LaunchedEffect
+        listState.scrollToItem(lastIndex - 1)
         landed = true
     }
     LazyColumn(
@@ -100,6 +104,16 @@ private fun Transcript(
         }
     }
 }
+
+/**
+ * The index of the Transcript's newest row in the list: one per message, plus the pending
+ * Approval row when it renders. Focus Mode jumps to this on first arrival, so it is pure
+ * and unit-tested — the landing must never depend on what the list has laid out so far.
+ */
+internal fun transcriptLastIndex(
+    messageCount: Int,
+    waitingOnApproval: Boolean,
+): Int = messageCount + if (waitingOnApproval) 1 else 0
 
 /**
  * One Transcript row. Speech reads as speech: a role stub above the text, the agent named
