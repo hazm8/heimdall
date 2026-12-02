@@ -12,9 +12,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -72,7 +78,17 @@ private fun Transcript(
     session: Session,
 ) {
     val messages = state.transcripts[session.id].orEmpty()
+    val listState = rememberLazyListState()
+    // Catch up, don't scroll: the view opens on the newest row. Only the first arrival
+    // jumps, so reading back through a live Session is not yanked to the bottom.
+    var landed by remember(session.id) { mutableStateOf(false) }
+    LaunchedEffect(messages.size, session.isWaitingOnApproval()) {
+        if (landed || listState.layoutInfo.totalItemsCount == 0) return@LaunchedEffect
+        listState.scrollToItem(listState.layoutInfo.totalItemsCount - 1)
+        landed = true
+    }
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize().padding(horizontal = HeimdallSpacing.Lg),
         verticalArrangement = Arrangement.spacedBy(HeimdallSpacing.Sm),
     ) {

@@ -25,6 +25,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -131,11 +132,20 @@ class BifrostConnection(
                 buildJsonObject {
                     put("session_id", JsonPrimitive(sessionId))
                     put("text", JsonPrimitive(prompt))
+                    // The gateway refuses a submit with no request identity (invalid_params),
+                    // even though its published contract does not list one.
+                    put("submission_id", JsonPrimitive(UUID.randomUUID().toString()))
                 }
             try {
+                // A submit is refused (permission_denied) from a connection that has not
+                // attached to the Session; attaching here keeps the side effect to a press.
+                resumeSession(sessionId)
                 val result = decode<PromptSubmitResult>(call(GatewayMethod.Prompt, params))
                 PromptResult(success = true, messageId = result.userRowId?.let { "row-$it" } ?: result.admissionId)
             } catch (failure: GatewayFailure) {
+                PromptResult(success = false, error = failure.message)
+            } catch (failure: IllegalArgumentException) {
+                // resumeSession's unknown-id answer: nothing to prompt.
                 PromptResult(success = false, error = failure.message)
             }
         }
