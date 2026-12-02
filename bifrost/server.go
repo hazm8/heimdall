@@ -266,6 +266,7 @@ func relay(deviceSide, upstreamSide *peer, device *Device, ac *audit) {
 			detail := auditDetail(f.Method, f.Params)
 			if detail != nil {
 				detail["event"], detail["device"], detail["role"] = "call", device.Name, string(device.Role)
+				detail["method"] = f.Method
 				if session != "" {
 					detail["session_id"] = session
 				}
