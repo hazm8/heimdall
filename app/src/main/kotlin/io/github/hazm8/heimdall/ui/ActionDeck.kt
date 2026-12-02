@@ -11,15 +11,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.hazm8.heimdall.core.Screen
@@ -35,18 +45,84 @@ import io.github.hazm8.heimdall.core.Session
 fun ActionDeck(
     state: HeimdallAppState,
     modifier: Modifier = Modifier,
+    onComposingChange: (Boolean) -> Unit = {},
 ) {
     val session = state.selection()
+    // Composing must give the Deck window focus or the IME never attaches to its field;
+    // every other state must not, or touch on the Deck steals the D-pad.
+    LaunchedEffect(state.composing) { onComposingChange(state.composing) }
     Column(modifier = modifier.fillMaxSize().background(HeimdallTokens.Ground).padding(HeimdallSpacing.Lg)) {
         ContextLine(state, session)
         session ?: return
-        val slots = deckSlots(state, session)
-        DeckRow(slots.drop(0).take(3))
-        DeckRow(slots.drop(3).take(3))
+        if (state.composing) {
+            ComposeStrip(state)
+        } else {
+            val slots = deckSlots(state, session)
+            DeckRow(slots.drop(0).take(3))
+            DeckRow(slots.drop(3).take(3))
+        }
         Spacer(Modifier.weight(1f))
-        ControlHints()
-        ParkedCarousel()
+        if (!state.composing) {
+            ControlHints()
+            ParkedCarousel()
+        }
     }
+}
+
+/**
+ * Composing: the six slots give way to one strip. The field takes focus here, but the
+ * Thor's IME opens only on a tap (same as [SetupDeck]); nothing is sent until Send.
+ */
+@Composable
+private fun ComposeStrip(state: HeimdallAppState) {
+    Text(
+        "Tap the field to type · Send from the keyboard or the card · Cancel discards",
+        style = HeimdallTokens.Label,
+        color = HeimdallTokens.Dim,
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = HeimdallSpacing.Sm),
+        horizontalArrangement = Arrangement.spacedBy(HeimdallSpacing.Md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PromptField(state, Modifier.weight(1f))
+        ActionCard(
+            DeckAction("Send", "Prompt", state.draft.isNotBlank(), DeckAction.Role.Neutral) { state.sendPrompt() },
+            Modifier.width(140.dp),
+        )
+        ActionCard(
+            DeckAction("Cancel", "discard", true, DeckAction.Role.Neutral) { state.compose(false) },
+            Modifier.width(140.dp),
+        )
+    }
+}
+
+/** The one field. It asks for focus, but the Thor's IME only opens on a tap. */
+@Composable
+private fun PromptField(
+    state: HeimdallAppState,
+    modifier: Modifier = Modifier,
+) {
+    val fieldFocus = remember { FocusRequester() }
+    OutlinedTextField(
+        value = state.draft,
+        onValueChange = { state.draft = it },
+        singleLine = true,
+        textStyle = HeimdallTokens.Body.copy(color = HeimdallTokens.Pearl),
+        placeholder = { Text("Type a Prompt", style = HeimdallTokens.Body, color = HeimdallTokens.Dim) },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+        keyboardActions = KeyboardActions(onSend = { state.sendPrompt() }),
+        modifier = modifier.focusRequester(fieldFocus),
+        colors =
+            OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = HeimdallTokens.Gold,
+                unfocusedBorderColor = HeimdallTokens.Card,
+                cursorColor = HeimdallTokens.Gold,
+                focusedContainerColor = HeimdallTokens.Card,
+                unfocusedContainerColor = HeimdallTokens.Card,
+            ),
+    )
+    LaunchedEffect(Unit) { fieldFocus.requestFocus() }
 }
 
 @Composable
@@ -91,7 +167,12 @@ private fun deckSlots(
         if (session.isWaitingOnApproval()) {
             DeckAction("Allow", "Approval", enabled = true, role = DeckAction.Role.Approve) { state.allowApproval() }
         } else {
-            DeckAction("Prompt", "send a Prompt", enabled = true, role = DeckAction.Role.Neutral) { state.sendPrompt() }
+            DeckAction(
+                "Prompt",
+                "type a Prompt",
+                enabled = true,
+                role = DeckAction.Role.Neutral,
+            ) { state.compose(true) }
         },
         if (session.isWaitingOnApproval()) {
             DeckAction("Deny", "Approval", enabled = true, role = DeckAction.Role.Deny) { state.denyApproval() }

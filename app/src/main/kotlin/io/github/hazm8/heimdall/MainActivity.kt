@@ -124,7 +124,11 @@ class MainActivity : ComponentActivity() {
                 role = stored.role,
             )
         state = live
-        showDeck(focusable = false) { ActionDeck(live) }
+        showDeck(focusable = false) {
+            ActionDeck(live, onComposingChange = { composing ->
+                deck?.setComposing(composing)
+            })
+        }
     }
 
     /**
@@ -136,9 +140,11 @@ class MainActivity : ComponentActivity() {
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        // While pairing, the Setup fields and the system keyboard own every key.
-        val live = state ?: return super.onKeyDown(keyCode, event)
-        return onNavKey(keyCode, event, live) || super.onKeyDown(keyCode, event)
+        val live = state
+        // While pairing, the Setup fields and the system keyboard own every key; while
+        // Composing, the Prompt field does, so the top screen's D-pad is inert.
+        val ours = live != null && (live.composing || onNavKey(keyCode, event, live))
+        return ours || super.onKeyDown(keyCode, event)
     }
 
     /**
@@ -161,6 +167,7 @@ class MainActivity : ComponentActivity() {
         event: MotionEvent,
         state: HeimdallAppState,
     ): Boolean {
+        if (state.composing) return true
         if (state.screen == Screen.Dashboard) {
             // Some pads report the D-pad as a hat axis instead of KEYCODE_DPAD_* keys;
             // whichever of stick and hat is pushed further drives the Selection.
@@ -382,6 +389,20 @@ private class DeckPresentation(
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+    }
+
+    /**
+     * Composing needs this window to take focus, or the IME never attaches to the
+     * Prompt field; every other Deck state must not take it, or touch steals the D-pad.
+     */
+    fun setComposing(composing: Boolean) {
+        val deckWindow = window ?: return
+        if (composing) {
+            deckWindow.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+            deckWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        } else {
+            deckWindow.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        }
     }
 
     override fun dismiss() {

@@ -8,6 +8,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -53,7 +54,9 @@ class SessionLifecycleTest {
             assertNull(approved.approvalId)
             assertEquals(attentionBefore - 1, state.attentionCount)
 
-            // Send a Prompt: it lands in the Transcript.
+            // A Prompt is sent only once typed and Send pressed: it lands in the Transcript.
+            state.compose(true)
+            state.draft = "carry on"
             state.sendPrompt()
             val last = state.transcripts.getValue(waiting.id).last()
             assertEquals(AgentMessage.AgentRole.User, last.role)
@@ -87,5 +90,39 @@ class SessionLifecycleTest {
             state.select(rows[starts.last()].id)
             state.moveProject(1)
             assertEquals(rows[starts[0]].id, state.selectionId)
+        }
+
+    @Test
+    fun `Composing sends nothing until Send, and Cancel throws the draft away`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val state = HeimdallAppState(FakeGateway(now = { 1_000L }), this)
+            val id = state.selection()!!.id
+            state.openFocus()
+            val before = state.transcripts.getValue(id)
+
+            // An empty draft sends nothing, and leaves Composing open.
+            state.compose(true)
+            assertTrue(state.composing)
+            state.sendPrompt()
+            assertEquals(before, state.transcripts.getValue(id))
+            assertTrue(state.composing)
+
+            // Send sends the typed draft, then leaves Composing with an empty draft.
+            state.draft = "review the PR"
+            state.sendPrompt()
+            assertFalse(state.composing)
+            assertEquals("", state.draft)
+            val last = state.transcripts.getValue(id).last()
+            assertEquals(AgentMessage.AgentRole.User, last.role)
+            assertEquals("review the PR", last.content)
+
+            // Cancel discards the draft and sends nothing.
+            val afterSend = state.transcripts.getValue(id)
+            state.compose(true)
+            state.draft = "not this"
+            state.compose(false)
+            assertFalse(state.composing)
+            assertEquals("", state.draft)
+            assertEquals(afterSend, state.transcripts.getValue(id))
         }
 }

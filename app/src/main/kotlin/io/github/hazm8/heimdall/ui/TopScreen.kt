@@ -146,6 +146,7 @@ private fun TopBar(state: HeimdallAppState) {
         if (state.deviceName.isNotEmpty()) BarLabel("Bifrost · ${state.deviceName}", HeimdallTokens.Mist)
         if (state.role.isNotEmpty()) BarLabel(state.role.replaceFirstChar { it.uppercase() }, HeimdallTokens.Mist)
         Spacer(Modifier.weight(1f))
+        if (state.composing) BarLabel("Composing", HeimdallTokens.Gold, strong = true)
         if (state.errorCount > 0) BarLabel("${state.errorCount} Error", HeimdallTokens.Error, strong = true)
         BarLabel("${state.attentionCount} need Attention", HeimdallTokens.Waiting)
     }

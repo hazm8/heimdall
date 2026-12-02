@@ -162,10 +162,32 @@ class HeimdallAppState(
 
     fun denyApproval() = answerApproval(approve = false)
 
+    /** True while the Prompt field owns the Deck's focus. See GLOSSARY.md:Composing. */
+    var composing by mutableStateOf(false)
+        private set
+
+    /** What has been typed on the Deck. Discarded on Cancel; only Send sends it. */
+    var draft by mutableStateOf("")
+
+    /**
+     * Open Composing on a fresh draft, or close it and throw the draft away.
+     * See GLOSSARY.md:Composing.
+     */
+    fun compose(open: Boolean) {
+        if (open && selectionId == null) return
+        composing = open
+        draft = ""
+    }
+
+    /** Send the draft. Nothing is sent until this, and an empty draft sends nothing. */
     fun sendPrompt() {
         val id = selectionId ?: return
+        val prompt = draft.trim()
+        if (prompt.isEmpty()) return
+        composing = false
+        draft = ""
         scope.launch {
-            gateway.sendPrompt(id, "carry on")
+            gateway.sendPrompt(id, prompt)
             loadTranscript(id)
         }
     }
