@@ -18,7 +18,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -138,16 +136,14 @@ fun SetupDeck(
     modifier: Modifier = Modifier,
 ) {
     val addressFocus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) {
-        addressFocus.requestFocus()
-        keyboard?.show()
-    }
 
     Column(
         modifier = modifier.fillMaxSize().background(HeimdallTokens.Ground).padding(HeimdallSpacing.Lg),
         verticalArrangement = Arrangement.spacedBy(HeimdallSpacing.Md),
     ) {
+        // The Thor's IME only attaches to this display when a field is tapped, so the
+        // first field takes focus for hardware keys and the hint says how to type.
+        Text("Tap a field, then type.", style = HeimdallTokens.Label, color = HeimdallTokens.Dim)
         SetupField(
             label = "Bifrost address",
             value = setup.address,

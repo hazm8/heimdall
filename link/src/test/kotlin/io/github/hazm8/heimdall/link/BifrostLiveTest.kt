@@ -25,9 +25,14 @@ class BifrostLiveTest {
             assertTrue(paired.token.isNotEmpty())
             assertTrue(paired.endpoint.startsWith("ws://"))
 
-            val sessions = BifrostConnection(paired.endpoint, paired.token).listStoredSessions()
+            val gateway = BifrostConnection(paired.endpoint, paired.token)
+            val sessions = gateway.listStoredSessions()
 
             assertTrue(sessions.isNotEmpty(), "Bifrost answered but listed no Sessions")
             assertTrue(sessions.all { it.id.isNotEmpty() && it.title.isNotEmpty() })
+
+            // Focus Mode's one call: a Transcript has to come back through the allowlist too.
+            val transcripts = sessions.take(5).map { gateway.getTranscript(it.id) }
+            assertTrue(transcripts.any { it.isNotEmpty() }, "no Session returned a Transcript")
         }
 }

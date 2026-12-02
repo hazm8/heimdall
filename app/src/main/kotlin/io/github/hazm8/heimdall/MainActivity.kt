@@ -354,6 +354,8 @@ private class DeckPresentation(
         // D-pad; the Setup deck is, because its fields need the keyboard.
         window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
         if (focusable) {
+            // Keeps the fields above the keyboard once it opens (on tap: the Thor's IME
+            // does not attach to this display from a programmatic request).
             window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         } else {
             window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
