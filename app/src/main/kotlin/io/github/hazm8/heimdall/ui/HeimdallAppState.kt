@@ -13,7 +13,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * All mock-data UI state for both screens, driven by one [HermesGateway].
+ * All UI state for both screens, driven by one [HermesGateway] — the Fake with mock
+ * Sessions, or Bifrost against the PC.
  *
  * The Selection is our own state (no Compose focus), moved by the D-pad and touch;
  * Focus Mode is a full replacement of the Dashboard on the top screen and the
@@ -23,6 +24,10 @@ import kotlinx.coroutines.launch
 class HeimdallAppState(
     private val gateway: HermesGateway,
     private val scope: CoroutineScope,
+    /** The device name Bifrost paired this Thor under, shown in the top bar. */
+    val deviceName: String = "",
+    /** What that device may do ("operator"), also shown in the top bar. */
+    val role: String = "",
 ) {
     var sessions by mutableStateOf<List<Session>>(emptyList())
         private set
@@ -37,11 +42,48 @@ class HeimdallAppState(
     var screen by mutableStateOf(Screen.Dashboard)
         private set
 
+    /**
+     * False until the first listing answers: the Dashboard shows "Connecting" rather
+     * than an empty, convincing-looking list. A failed load leaves [connectionError]
+     * set, which the top screen turns into a "not answering" panel with Retry.
+     */
+    var connected by mutableStateOf(false)
+        private set
+
+    var connectionError by mutableStateOf<String?>(null)
+        private set
+
+    private var subscribed = false
+
     init {
+        load()
+    }
+
+    /** Re-list after a failure. Does nothing while connected or while a load is in flight. */
+    fun retry() {
+        if (connected || loading) return
+        connectionError = null
+        load()
+    }
+
+    private var loading = false
+
+    private fun load() {
+        if (loading) return
+        loading = true
         scope.launch {
-            sessions = gateway.listStoredSessions()
-            if (selectionId == null) selectionId = sessions.firstOrNull()?.id
-            gateway.subscribeToChanges { changed -> onSessionChanged(changed) }
+            runCatching { gateway.listStoredSessions() }
+                .onSuccess { listed ->
+                    sessions = listed
+                    if (selectionId == null) selectionId = listed.firstOrNull()?.id
+                    connectionError = null
+                    connected = true
+                    if (!subscribed) {
+                        subscribed = true
+                        gateway.subscribeToChanges { changed -> onSessionChanged(changed) }
+                    }
+                }.onFailure { failure -> connectionError = failure.message ?: "Bifrost did not answer" }
+            loading = false
         }
     }
 

@@ -15,6 +15,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
@@ -29,9 +33,13 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.hazm8.heimdall.core.Screen
-import io.github.hazm8.heimdall.link.FakeGateway
+import io.github.hazm8.heimdall.link.BifrostConnection
+import io.github.hazm8.heimdall.link.Pairing
 import io.github.hazm8.heimdall.ui.ActionDeck
 import io.github.hazm8.heimdall.ui.HeimdallAppState
+import io.github.hazm8.heimdall.ui.SetupDeck
+import io.github.hazm8.heimdall.ui.SetupScreen
+import io.github.hazm8.heimdall.ui.SetupState
 import io.github.hazm8.heimdall.ui.TopScreen
 import io.github.hazm8.heimdall.ui.isWaitingOnApproval
 import kotlinx.coroutines.CoroutineScope
@@ -45,20 +53,71 @@ import kotlin.math.abs
  * the deck never steals the D-pad from the top screen.
  */
 class MainActivity : ComponentActivity() {
-    private lateinit var state: HeimdallAppState
+    /** Null until a device token exists: the Setup screen stands in for both screens. */
+    private var state by mutableStateOf<HeimdallAppState?>(null)
+
+    private var setup by mutableStateOf<SetupState?>(null)
+
+    private var deck: DeckPresentation? = null
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The DecorView does not exist yet in onCreate; insetsController would NPE.
         window.decorView.post { goFullScreen() }
-        state = HeimdallAppState(FakeGateway(), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
-        showActionDeck(state)
+        val credentials = DeviceCredentials(this)
+        credentials.load()?.let { connect(it) } ?: startSetup(credentials)
         setContent {
             // Always enabled: the system back gesture never leaves the app, it only steps
             // back from Focus Mode. Exiting is the user's business, not a stray press.
-            BackHandler { if (state.screen == Screen.Focus) state.back() }
-            TopScreen(state, Modifier.fillMaxSize())
+            BackHandler { state?.takeIf { it.screen == Screen.Focus }?.back() }
+            val pairing = setup
+            val live = state
+            when {
+                pairing != null -> SetupScreen(pairing, Modifier.fillMaxSize())
+                live != null ->
+                    TopScreen(
+                        live,
+                        onRepair = { startSetup(credentials) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+            }
         }
+    }
+
+    /** No token (first run, or revoked): ask for the address and the Pairing Code. */
+    private fun startSetup(credentials: DeviceCredentials) {
+        credentials.clear()
+        state = null
+        val pairing = SetupState()
+        setup = pairing
+        showDeck(focusable = true) {
+            SetupDeck(pairing, onPair = { pairing.pair(scope) { paired -> onPaired(paired, credentials) } })
+        }
+    }
+
+    private fun onPaired(
+        paired: Pairing.Paired,
+        credentials: DeviceCredentials,
+    ) {
+        val stored = DeviceCredentials.Stored(paired.endpoint, paired.token, paired.name, paired.role)
+        credentials.save(stored)
+        connect(stored)
+    }
+
+    /** The real gateway: one WebSocket to Bifrost, this device's token in the header. */
+    private fun connect(stored: DeviceCredentials.Stored) {
+        setup = null
+        val live =
+            HeimdallAppState(
+                gateway = BifrostConnection(stored.endpoint, stored.token),
+                scope = scope,
+                deviceName = stored.name,
+                role = stored.role,
+            )
+        state = live
+        showDeck(focusable = false) { ActionDeck(live) }
     }
 
     /**
@@ -69,7 +128,11 @@ class MainActivity : ComponentActivity() {
     override fun onKeyDown(
         keyCode: Int,
         event: KeyEvent,
-    ): Boolean = (this::state.isInitialized && onNavKey(keyCode, event, state)) || super.onKeyDown(keyCode, event)
+    ): Boolean {
+        // While pairing, the Setup fields and the system keyboard own every key.
+        val live = state ?: return super.onKeyDown(keyCode, event)
+        return onNavKey(keyCode, event, live) || super.onKeyDown(keyCode, event)
+    }
 
     /**
      * The sticks are axes, never keys. The left stick steps the Selection, the right stick
@@ -77,10 +140,9 @@ class MainActivity : ComponentActivity() {
      * Evdev ABS_Z/ABS_RZ, i.e. the right stick's X/Y, arrive as AXIS_Z/AXIS_RZ.
      */
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        if (!this::state.isInitialized || event.source and InputDevice.SOURCE_JOYSTICK == 0) {
-            return super.onGenericMotionEvent(event)
-        }
-        return onStick(event, state)
+        val live = state
+        val isStick = event.source and InputDevice.SOURCE_JOYSTICK != 0
+        return (live != null && isStick && onStick(event, live)) || super.onGenericMotionEvent(event)
     }
 
     /** Sticks are inert in Focus Mode, like the D-pad. */
@@ -134,15 +196,26 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) goFullScreen()
     }
 
-    /** The Thor's bottom screen: display id 4 on current hardware, else any second one. */
-    private fun showActionDeck(state: HeimdallAppState) {
+    /**
+     * The Thor's bottom screen: display id 4 on current hardware, else any second one.
+     *
+     * [focusable] is false for the Action Deck, so touch there never steals the D-pad;
+     * the Setup deck must be focusable, or its text fields can never take the keyboard.
+     */
+    private fun showDeck(
+        focusable: Boolean,
+        content: @Composable () -> Unit,
+    ) {
         val manager = getSystemService(DISPLAY_SERVICE) as DisplayManager
         val presentationDisplays = manager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
         val display =
             presentationDisplays.firstOrNull { it.displayId == DECK_DISPLAY_ID }
                 ?: presentationDisplays.firstOrNull()
                 ?: manager.displays.firstOrNull { it.displayId != Display.DEFAULT_DISPLAY }
-        display?.let { DeckPresentation(this, it, state).show() }
+        display?.let { second ->
+            deck?.dismiss()
+            deck = DeckPresentation(this, second, focusable, content).also { it.show() }
+        }
     }
 
     private companion object {
@@ -244,7 +317,8 @@ private const val STICK_SCROLL_STEP = 16f
 private class DeckPresentation(
     outerContext: Context,
     display: Display,
-    private val state: HeimdallAppState,
+    private val focusable: Boolean,
+    private val content: @Composable () -> Unit,
 ) : Presentation(outerContext, display),
     LifecycleOwner,
     ViewModelStoreOwner,
@@ -260,6 +334,9 @@ private class DeckPresentation(
     override val savedStateRegistry: SavedStateRegistry
         get() = savedStateRegistryController.savedStateRegistry
 
+    // ADJUST_RESIZE is deprecated with no constant replacement; it is still what makes
+    // the Setup deck's fields stay visible above the IME.
+    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         savedStateRegistryController.performRestore(savedInstanceState)
         // The deck is a control surface, not an app window: no status or navigation bar.
@@ -269,14 +346,18 @@ private class DeckPresentation(
                 setViewTreeLifecycleOwner(this@DeckPresentation)
                 setViewTreeViewModelStoreOwner(this@DeckPresentation)
                 setViewTreeSavedStateRegistryOwner(this@DeckPresentation)
-                setContent { ActionDeck(state) }
+                setContent { content() }
             }
         setContentView(view)
-        // The deck is never focusable: touch on it must not steal the D-pad, and
-        // touches outside it must still reach the window behind (the Azahar pattern).
-        window?.addFlags(
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-        )
+        // Touches outside the deck must still reach the window behind (the Azahar
+        // pattern). The Action Deck is also never focusable, so it cannot steal the
+        // D-pad; the Setup deck is, because its fields need the keyboard.
+        window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+        if (focusable) {
+            window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        } else {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        }
         super.onCreate(savedInstanceState)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)

@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,16 +58,76 @@ private const val SCROLL_STOP = 0.2f
 @Composable
 fun TopScreen(
     state: HeimdallAppState,
+    onRepair: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize().background(HeimdallTokens.Ground)) {
         TopBar(state)
-        if (state.screen == Screen.Dashboard) {
-            Dashboard(state, Modifier.fillMaxHeight())
-        } else {
-            FocusMode(state, Modifier.fillMaxHeight())
+        when {
+            state.connectionError != null -> NotConnected(state, onRepair, Modifier.fillMaxHeight())
+            !state.connected -> Connecting(Modifier.fillMaxHeight())
+            state.screen == Screen.Dashboard -> Dashboard(state, Modifier.fillMaxHeight())
+            else -> FocusMode(state, Modifier.fillMaxHeight())
         }
     }
+}
+
+/** First listing in flight: the Thor's own first connect costs one upstream dial. */
+@Composable
+private fun Connecting(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxSize().padding(HeimdallSpacing.Xl),
+        verticalArrangement = Arrangement.spacedBy(HeimdallSpacing.Sm),
+    ) {
+        Text("Connecting to Bifrost…", style = HeimdallTokens.Title, color = HeimdallTokens.Gold)
+        Text("The PC is minting this device a ticket.", style = HeimdallTokens.Body, color = HeimdallTokens.Mist)
+    }
+}
+
+/**
+ * The PC is off, Bifrost is down, or the token was revoked. No mock Sessions stand in
+ * for the real ones: the user is told what happened and can re-pair.
+ */
+@Composable
+private fun NotConnected(
+    state: HeimdallAppState,
+    onRepair: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxSize().padding(HeimdallSpacing.Xl),
+        verticalArrangement = Arrangement.spacedBy(HeimdallSpacing.Md),
+    ) {
+        Text("Not connected", style = HeimdallTokens.Title, color = HeimdallTokens.Error)
+        Text(state.connectionError.orEmpty(), style = HeimdallTokens.Body, color = HeimdallTokens.Mist)
+        Text(
+            "Check Bifrost on the PC, then retry. If this device was revoked, pair again.",
+            style = HeimdallTokens.Label,
+            color = HeimdallTokens.Dim,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(HeimdallSpacing.Md)) {
+            PanelAction("Retry") { state.retry() }
+            PanelAction("Pair again") { onRepair() }
+        }
+    }
+}
+
+/** A tappable card in the same shape as a Session Panel, for the two recovery actions. */
+@Composable
+private fun PanelAction(
+    label: String,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = label,
+        style = HeimdallTokens.LabelStrong,
+        color = HeimdallTokens.Gold,
+        modifier =
+            Modifier
+                .border(1.dp, HeimdallTokens.Gold, RoundedCornerShape(8.dp))
+                .clickable { onClick() }
+                .padding(horizontal = HeimdallSpacing.Lg, vertical = HeimdallSpacing.Sm),
+    )
 }
 
 @Composable
@@ -82,8 +143,8 @@ private fun TopBar(state: HeimdallAppState) {
         horizontalArrangement = Arrangement.spacedBy(HeimdallSpacing.Sm),
     ) {
         BarLabel("HEIMDALL", HeimdallTokens.Gold)
-        BarLabel("Bifrost · hightower", HeimdallTokens.Mist)
-        BarLabel("Operator", HeimdallTokens.Mist)
+        if (state.deviceName.isNotEmpty()) BarLabel("Bifrost · ${state.deviceName}", HeimdallTokens.Mist)
+        if (state.role.isNotEmpty()) BarLabel(state.role.replaceFirstChar { it.uppercase() }, HeimdallTokens.Mist)
         Spacer(Modifier.weight(1f))
         if (state.errorCount > 0) BarLabel("${state.errorCount} Error", HeimdallTokens.Error, strong = true)
         BarLabel("${state.attentionCount} need Attention", HeimdallTokens.Waiting)

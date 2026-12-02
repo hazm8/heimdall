@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Bifrost is plain ws:// on the PC's Tailscale address: WireGuard already encrypts
+         the path, and ADR-0003 keeps TLS out of v0.1. Cleartext is therefore expected,
+         and only ever reaches that one address the user paired with. -->
     <application
+        android:usesCleartextTraffic="true"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@drawable/ic_launcher"
