@@ -4,6 +4,11 @@ build/
 .kotlin/
 local.properties
 
+# Bifrost binaries (built outside Gradle; see bifrost/README.md)
+bifrost/*.exe
+bifrost/*.exe~
+bifrost/bifrostd.exe
+
 # IDEs
 .idea/
 *.iml

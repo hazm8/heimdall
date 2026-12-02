@@ -45,13 +45,12 @@ Bifrost serves, with its wire models generated from the pinned contract in
 change that only one adapter supports fails the build instead of surfacing as a UI
 bug.
 
-### Planned (not yet created)
+### Outside Gradle
 
-These exist on paper so nobody invents a rival. Create each one when it has real
-code, not before. The wayfinder map decides their final shape.
-
-- `bifrost/`: the PC-side proxy, written in Go and built outside Gradle.
-  See [ADR-0003](docs/adr/0003-bifrost-device-security-model.md).
+- `bifrost/`: the PC-side proxy, Go, built and tested with `go build` / `go test` (see
+  `bifrost/README.md`). It admits a Thor by token, applies ADR-0003's Role allowlist and
+  audit, and passes frames through to Hermes's own `/api/ws`. Nothing in `:app` or `:link`
+  knows it exists: to Heimdall it is just a WebSocket with a bearer token.
 
 ### Allowed Module Dependencies
 

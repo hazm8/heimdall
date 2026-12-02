@@ -1,0 +1,68 @@
+# Bifrost
+
+The PC-side proxy the Thor reaches Hermes through. Design and threat model live in
+[ADR-0003](../docs/adr/0003-bifrost-device-security-model.md); this file is only how
+to build, install and drive it.
+
+One Go binary, outside Gradle (`AGENTS.md`). It admits a device by token, refuses any
+`hermes-gateway-v1` method outside that device's Role, writes one audit line per event,
+and passes the frames through to Hermes's own `/api/ws` unchanged.
+
+## Build
+
+```bash
+cd bifrost
+go build -o bifrost.exe .                                   # console build: pair, revoke, devices
+go build -ldflags "-H windowsgui" -o bifrostd.exe .         # no console window, for the task
+go test ./...
+```
+
+## Run
+
+```bash
+./bifrost.exe serve \
+  -listen 100.122.88.89:8790 \        # the PC's Tailscale address, never 0.0.0.0
+  -admin 127.0.0.1:8791 \             # loopback only: the pair/revoke/devices commands
+  -data "%LOCALAPPDATA%\Bifrost" \    # devices.json, audit-*.jsonl, bifrost.log
+  -hermes "M:\Hermes\hermes-agent\.hermes\bin\hermes.exe" \
+  -log "%LOCALAPPDATA%\Bifrost\bifrost.log"
+```
+
+It runs as a **Task Scheduler task at logon**, as Harry — Hermes only mints tickets for
+the same Windows user, so a LocalSystem service cannot work. To (re)install:
+
+```powershell
+$action = New-ScheduledTaskAction -Execute 'M:\Heimdall\bifrost\bifrostd.exe' -Argument 'serve -listen 100.122.88.89:8790 -admin 127.0.0.1:8791 -data "C:\Users\Harry\AppData\Local\Bifrost" -hermes "M:\Hermes\hermes-agent\.hermes\bin\hermes.exe" -log "C:\Users\Harry\AppData\Local\Bifrost\bifrost.log"'
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERNAME"
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Seconds 0)
+Register-ScheduledTask -TaskName 'Bifrost' -Action $action -Trigger $trigger -Settings $settings -Force
+```
+
+`schtasks /Create` is refused on this machine (access denied); `Register-ScheduledTask`
+is not.
+
+## Pair a Thor
+
+```bash
+./bifrost.exe pair --name thor --role operator   # prints a 10-char code, valid 5 minutes, once
+./bifrost.exe devices
+./bifrost.exe revoke --name thor                 # closes its live sockets at once
+```
+
+Type the code and `100.122.88.89:8790` into Heimdall's Setup screen.
+
+## Routes
+
+| Route | Who | What |
+|---|---|---|
+| `GET /ws` | Thor, `Authorization: Bearer <token>` | the `hermes-gateway-v1` socket |
+| `POST /pair` | Thor, on the Setup screen | `{code}` → `{token, name, role}` |
+| `POST /codes`, `POST /revoke`, `GET /devices` | loopback admin | what the three commands call |
+
+## Known costs
+
+- A dial shells out to `hermes gateway attach --json`, which costs about 6 seconds (a
+  Python CLI start). It is paid once per device socket, not per call. `mint()` is the
+  single place to replace with a cheaper minting route.
+- `main.go` holds the allowlist: the seven methods in `GatewayMethod` and nothing else.
+  A new Hermes method needs an entry there before a device can send it.
