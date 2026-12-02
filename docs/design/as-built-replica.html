@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Heimdall as-built replica (mirrors main@580608c Compose tree)</title>
+<!--
+  Faithful HTML mirror of the Compose UI as built, for headless measurement and
+  screenshots in docs/design/review-2026-12-02.md. 1 CSS px = 1 dp = 1sp (fontScale 1).
+  Top screen viewport: 832x468 dp (AYN Thor 1920x1080 @ 369dpi, bars hidden).
+  Action Deck viewport: 538x468 dp (1240x1080 @ 369dpi).
+  Data: FakeGateway seed (10 Sessions, SEEDS x2 blocks, statuses cycling).
+-->
+<style>
+@font-face{font-family:'PlexSans';src:url('file:///M:/Heimdall/app/src/main/res/font/ibm_plex_sans_regular.ttf');font-weight:400}
+@font-face{font-family:'PlexSans';src:url('file:///M:/Heimdall/app/src/main/res/font/ibm_plex_sans_medium.ttf');font-weight:500}
+@font-face{font-family:'PlexSans';src:url('file:///M:/Heimdall/app/src/main/res/font/ibm_plex_sans_semibold.ttf');font-weight:600}
+@font-face{font-family:'PlexMono';src:url('file:///M:/Heimdall/app/src/main/res/font/ibm_plex_mono_regular.ttf');font-weight:400}
+@font-face{font-family:'PlexMono';src:url('file:///M:/Heimdall/app/src/main/res/font/ibm_plex_mono_medium.ttf');font-weight:500}
+
+:root{
+  --ground:#0E1013; --card:#161A1F; --tool:#111417; --reason:#1C222A; --appr:#2A2110;
+  --gold:#F2D42E; --glint:#E6C800; --pearl:#F5F0E8; --mist:#C8D4E0; --dim:#7E8A96;
+  --idle:#C8D4E0; --working:#A8CCE6; --waiting:#D99900; --done:#5FD8A8; --error:#E8543A;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#23262b;display:flex;flex-wrap:wrap;gap:40px;padding:40px;font-family:PlexSans,sans-serif;-webkit-font-smoothing:auto}
+.screen{background:var(--ground);overflow:hidden;position:relative;flex:none}
+.screen.top{width:832px;height:468px;display:flex;flex-direction:column}
+.screen.deck{width:538px;height:468px}
+.caption{position:absolute;top:-26px;left:0;color:#aab;font:13px/1 PlexSans,sans-serif}
+
+/* ---- styles mirroring HeimdallTokens type scale ---- */
+.t-title{font:600 16px/22px PlexSans}
+.t-body{font:400 14px/20px PlexSans}
+.t-label{font:500 12px/16px PlexSans}
+.t-labelstrong{font:600 13px/16px PlexSans}
+.t-stub{font:500 11px/14px PlexMono}
+.t-mono{font:400 12px/16px PlexMono}
+.t-monosmall{font:400 11px/14px PlexMono}
+
+/* ---- TopBar / FocusBar (Row, bg Card, pad h16 v8, gap 8, center) ---- */
+.topbar,.focusbar{display:flex;align-items:center;gap:8px;background:var(--card);padding:8px 16px}
+.spacer{flex:1}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---- Dashboard (LazyColumn, pad h16, gap 8) ---- */
+.list{padding:0 16px;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;overflow:hidden}
+.projhdr{font:500 12px/16px PlexSans;color:var(--mist);text-transform:uppercase;padding-top:12px}
+.panel{display:flex;align-items:stretch;background:var(--card);border-radius:8px;border:2px solid transparent;flex:none}
+.panel.sel{border-color:var(--glint)}
+.panel.sub{margin-left:24px}
+.strip{width:4px;flex:none;border-radius:2px 0 0 2px}
+.pbody{padding:12px;flex:1;min-width:0;display:flex;flex-direction:column}
+.prow{display:flex;align-items:center;gap:8px}
+.attention{font:400 11px/14px PlexMono;color:#000;background:var(--waiting);border-radius:4px;padding:2px 4px;flex:none}
+.stlabel{display:flex;align-items:center;gap:4px;flex:none}
+.dot{width:8px;height:8px;border-radius:50%}
+.dot.pulse{animation:none}  /* static for headless virtual time */
+@keyframes p{from{opacity:1}to{opacity:.25}}
+
+/* ---- Transcript (LazyColumn pad h16 gap 8) ---- */
+.transcript{padding:0 16px 0;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;overflow:hidden}
+.msg,.approval{flex:none}
+.msg{border-radius:6px;border:3px solid transparent;padding:12px;display:flex;flex-direction:column;gap:4px}
+.msg.user{border-color:var(--gold);background:var(--card)}
+.msg.say{background:var(--card)}
+.msg.tool{background:var(--tool)} .msg.reason{background:var(--reason)}
+.approval{background:var(--appr);border-radius:8px;border:1px solid var(--waiting);padding:12px;display:flex;flex-direction:column;gap:4px}
+
+/* ---- Action Deck (Column pad 16) ---- */
+.deckcol{padding:16px;display:flex;flex-direction:column;height:100%}
+.ctx{display:flex;align-items:center;gap:4px}
+.deckrow{display:flex;gap:12px}
+.card{height:96px;flex:1;background:var(--card);border-radius:10px;border:1px solid;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;min-width:0}
+.card .lbl{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .sub2{font:500 12px/16px PlexSans;color:var(--mist);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.off{opacity:.35;border-color:var(--card)}
+.hints{display:flex;gap:16px;padding:8px 0;white-space:nowrap}
+.hints span{font:500 12px/16px PlexSans;color:var(--mist)}
+.parked{display:flex;gap:12px;overflow:hidden;flex:none}
+.pitem{height:64px;opacity:.35;background:var(--card);border-radius:10px;padding:12px 16px;display:flex;flex-direction:column;justify-content:center;flex:none}
+
+/* view switching */
+body[data-view="dashboard"] .v-not-dash{display:none}
+body[data-view="focus"] .v-not-foc{display:none}
+body[data-view="deck-idle"] .v-not-di{display:none}
+body[data-view="deck-approval"] .v-not-da{display:none}
+body[data-view="device"] .v-not-dev{display:none}
+/* shot modes: single screen, flush at 0,0, exact device pixels */
+body[data-view*="shot"]{padding:0;gap:0}
+body[data-view*="shot"] .caption{display:none}
+body[data-view="shot-dash"] .screen:not(#dash-top),
+body[data-view="shot-focus"] .screen:not(#focus-top),
+body[data-view="shot-di"] .screen:not(#deck-idle),
+body[data-view="shot-da"] .screen:not(#deck-approval){display:none}
+.device{display:flex;flex-direction:column;gap:2px;flex:none}
+</style>
+</head>
+<body data-view="dashboard">
+
+<!-- ================= SCREEN 1: Top / Dashboard ================= -->
+<div class="screen top v-not-foc v-not-di v-not-da" id="dash-top" data-screen="dash-top">
+  <div class="topbar">
+    <span class="t-label" style="color:var(--gold)">HEIMDALL</span>
+    <span class="t-label" style="color:var(--mist)">Bifrost · hightower</span>
+    <span class="t-label" style="color:var(--mist)">Operator</span>
+    <span class="spacer"></span>
+    <span class="t-labelstrong ell" style="color:var(--error)">2 Error</span>
+    <span class="t-label ell" style="color:var(--waiting)">4 need Attention</span>
+  </div>
+  <div class="list" id="list"></div>
+</div>
+
+<!-- ================= SCREEN 2: Top / Focus Mode, selection fake-2 (Waiting) ================= -->
+<div class="screen top v-not-dash v-not-di v-not-da" id="focus-top" data-screen="focus-top">
+  <div class="topbar">
+    <span class="t-label" style="color:var(--gold)">HEIMDALL</span>
+    <span class="t-label" style="color:var(--mist)">Bifrost · hightower</span>
+    <span class="t-label" style="color:var(--mist)">Operator</span>
+    <span class="spacer"></span>
+    <span class="t-labelstrong ell" style="color:var(--error)">2 Error</span>
+    <span class="t-label ell" style="color:var(--waiting)">4 need Attention</span>
+  </div>
+  <div class="focusbar">
+    <span class="t-title ell">Android share intent 2</span>
+    <span class="t-label" style="color:var(--mist)">Bambi</span>
+    <span class="spacer"></span>
+    <span class="stlabel"><span class="dot" style="background:var(--waiting)"></span><span class="t-label" style="color:var(--waiting)">WAITING</span></span>
+  </div>
+  <div class="transcript" id="tr"></div>
+</div>
+
+<!-- ================= SCREEN 3: Action Deck, Selection = fake-0 (Idle, no Approval) ================= -->
+<div class="screen deck v-not-dash v-not-foc v-not-da" id="deck-idle" data-screen="deck-idle">
+  <div class="deckcol">
+    <div class="ctx">
+      <span class="t-label" style="color:var(--mist)">Selection:</span>
+      <span class="t-label ell" style="color:var(--pearl)">Companion voice pipeline</span>
+      <span class="t-label" style="color:var(--idle)">· IDLE</span>
+    </div>
+    <div class="deckrow">
+      <div class="card" style="border-color:var(--gold)"><span class="t-title lbl" style="color:var(--gold)">Prompt</span><span class="sub2">send a Prompt</span></div>
+      <div class="card off"><span class="t-title lbl" style="color:var(--mist)">Interrupt</span><span class="sub2">stop work</span></div>
+      <div class="card" style="border-color:var(--gold)"><span class="t-title lbl" style="color:var(--gold)">Focus</span><span class="sub2">open Transcript</span></div>
+    </div>
+    <div class="deckrow">
+      <div class="card off"><span class="t-title lbl" style="color:var(--mist)">Subagents</span><span class="sub2">nested view</span></div>
+      <div class="card off"><span class="t-title lbl" style="color:var(--mist)">New Session</span><span class="sub2">Bambi</span></div>
+      <div class="card" style="border-color:var(--gold)"><span class="t-title lbl" style="color:var(--gold)">Next Attention</span><span class="sub2">jump</span></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="hints" id="hints">
+      <span>D-pad / left stick: move</span><span>Right stick: scroll</span><span>A: open</span><span>B: back</span><span>L/R: step · triggers: Project</span>
+    </div>
+    <div class="parked" id="parked"></div>
+  </div>
+</div>
+
+<!-- ================= SCREEN 4: Action Deck, Selection = fake-2 (Waiting on Approval) ================= -->
+<div class="screen deck v-not-dash v-not-foc v-not-di" id="deck-approval" data-screen="deck-approval">
+  <div class="deckcol">
+    <div class="ctx">
+      <span class="t-label" style="color:var(--mist)">Selection:</span>
+      <span class="t-label ell" style="color:var(--pearl)">Android share intent 2</span>
+      <span class="t-label" style="color:var(--waiting)">· WAITING</span>
+    </div>
+    <div class="deckrow">
+      <div class="card" style="border-color:var(--done)"><span class="t-title lbl" style="color:var(--done)">Allow</span><span class="sub2">Approval</span></div>
+      <div class="card" style="border-color:var(--error)"><span class="t-title lbl" style="color:var(--error)">Deny</span><span class="sub2">Approval</span></div>
+      <div class="card" style="border-color:var(--gold)"><span class="t-title lbl" style="color:var(--gold)">Focus</span><span class="sub2">open Transcript</span></div>
+    </div>
+    <div class="deckrow">
+      <div class="card off"><span class="t-title lbl" style="color:var(--mist)">Subagents</span><span class="sub2">nested view</span></div>
+      <div class="card off"><span class="t-title lbl" style="color:var(--mist)">New Session</span><span class="sub2">Bambi</span></div>
+      <div class="card" style="border-color:var(--gold)"><span class="t-title lbl" style="color:var(--gold)">Next Attention</span><span class="sub2">jump</span></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="hints"><span>D-pad / left stick: move</span><span>Right stick: scroll</span><span>A: open</span><span>B: back</span><span>L/R: step · triggers: Project</span></div>
+    <div class="parked"></div>
+  </div>
+</div>
+
+<script>
+document.body.dataset.view=new URLSearchParams(location.search).get('view')||'dashboard';
+// ---- FakeGateway data (as in main@580608c) ----
+const SEEDS=[
+ {p:'Bambi',n:'Companion voice pipeline',pv:'$ pytest tests/test_blend.py … 14 passed',par:null},
+ {p:'Bambi',n:'Goonchive backend',pv:'Approval requested: run `pip install fastapi-limiter`',par:0},
+ {p:'Bambi',n:'Android share intent',pv:'Built app-debug.apk (4.1 MB)',par:0},
+ {p:'Daughters of Eden',n:'Chapter 3 draft',pv:'Ready for Prompt',par:null},
+ {p:'Hades',n:'Service migration',pv:'rsync: connection refused (100.91.40.62)',par:null},
+];
+const STAT=['Idle','Working','Waiting','Done','Error'];
+const S=[];
+for(let i=0;i<10;i++){
+  const sd=SEEDS[i%5],block=i-(i%5);
+  S.push({id:'fake-'+i,p:sd.p,n:i===0?sd.n:sd.n+' '+i,pv:sd.pv,
+          st:STAT[i%5],par:sd.par===null?null:'fake-'+(block+sd.par),
+          appr:STAT[i%5]==='Waiting'?'approval-'+i:null});
+}
+// dashboardOrder: project groups, parent then subagents
+function dashOrder(){
+  const out=[];
+  [...new Set(S.map(s=>s.p))].forEach(p=>{
+    S.filter(s=>s.p===p&&!s.par).forEach(par=>{out.push(par);out.push(...S.filter(s=>s.par===par.id));});
+  });
+  return out;
+}
+const sel='fake-0';
+const rows=dashOrder();
+const list=document.getElementById('list');
+let last='';
+rows.forEach(s=>{
+  if(s.p!==last){const h=document.createElement('div');h.className='projhdr v-not-foc v-not-di v-not-da';h.textContent=s.p.toUpperCase();list.appendChild(h);last=s.p;}
+  const st=getComputedStyle(document.documentElement).getPropertyValue('--'+s.st.toLowerCase());
+  const att=s.st==='Waiting'||s.st==='Error';
+  const d=document.createElement('div');
+  d.className='panel'+(s.par?' sub':'')+(s.id===sel?' sel':'');
+  d.innerHTML=`<div class="strip" style="background:${st}"></div>
+   <div class="pbody">
+    <div class="prow">
+     <span class="t-title ell" style="color:var(--pearl)">${s.n}</span>
+     ${att?'<span class="attention">ATTENTION</span>':''}
+     <span class="spacer"></span>
+     <span class="stlabel"><span class="dot${s.st==='Working'?' pulse':''}" style="background:${st}"></span><span class="t-label" style="color:${st}">${s.st.toUpperCase()}</span></span>
+    </div>
+    <div class="t-mono ell" style="color:var(--mist)">${s.pv}</div>
+   </div>`;
+  list.appendChild(d);
+});
+// Focus transcript for fake-2 (Waiting; preview has no "Approval requested" prefix)
+const f2=S.find(s=>s.id==='fake-2');
+function msg(role,label,stub,col,tint,textc,mono){
+  return `<div class="msg ${tint}" ${tint===''?'style="background:var(--card)"':''}>
+   ${stub?`<span class="t-stub" style="color:${stub[1]}">${stub[0]}</span>`:''}
+   <span class="${mono?'t-mono':'t-body'}" style="color:${textc}">${label}</span></div>`;
+}
+const tr=document.getElementById('tr');
+const prof='bambi';
+tr.innerHTML=
+ msg('user','Android share intent 2: get the next step moving',['you','var(--gold)'],'user','var(--pearl)',false)+
+ msg('reasoning','Reading the project files and planning the change…',[prof,'var(--mist)'],'reason','var(--mist)',false)+
+ msg('tool','read_file src/main.py',null,'tool','var(--dim)',true)+
+ msg('tool','patch src/main.py (+18 −2)',null,'tool','var(--dim)',true)+
+ msg('agent','Built app-debug.apk (4.1 MB)',[prof,'var(--mist)'],'say','var(--pearl)',false)+
+ // ApprovalCard: request = last message starting with "Approval requested" -> none -> EMPTY
+ `<div class="approval" id="approval">
+   <span class="t-title" style="color:var(--waiting)">Approval requested</span>
+   <span class="t-mono" style="color:var(--pearl)"></span>
+   <span class="t-label" style="color:var(--mist)">Decide on the Action Deck below.</span>
+ </div>`;
+// Parked carousel
+document.querySelectorAll('.parked').forEach(p=>{
+ ['Replay','Switch Project','Session Templates','Filters'].forEach(n=>{
+  p.insertAdjacentHTML('beforeend',`<div class="pitem"><span class="t-label" style="color:var(--pearl)">${n}</span><span class="t-monosmall" style="color:var(--mist)">coming later</span></div>`);
+ });
+});
+// ---- Measurements for the review ----
+function m(){
+  const out={};
+  const box=(id)=>document.getElementById(id).getBoundingClientRect();
+  const scr=(el)=>el.closest('.screen').getBoundingClientRect();
+  // dashboard: count panels fully inside list viewport
+  const lr=box('list');let vis=0;
+  document.querySelectorAll('#list .panel').forEach(p=>{const b=p.getBoundingClientRect();if(b.top>=lr.top-1&&b.bottom<=lr.bottom+1)vis++;});
+  out.dash={panels:vis,headers:document.querySelectorAll('#list .projhdr').length,
+    panelH:Math.round(document.querySelector('#list .panel').getBoundingClientRect().height),
+    firstPanelGap:Math.round(document.querySelector('#list .panel').getBoundingClientRect().top-lr.top)};
+  // focus: is ApprovalCard inside the screen?
+  const ft=scr(document.getElementById('focus-top'));const ap=box('approval');
+  out.focus={screenH:Math.round(ft.height),approvalTopAbs:Math.round(ap.top-ft.top),
+             approvalBottomAbs:Math.round(ap.bottom-ft.top),clippedBelow:Math.round(ap.bottom-ft.top-ft.height)};
+  // deck idle: hints overflow, row gap, parked carousel
+  const dEl=document.getElementById('deck-idle');const dh=scr(dEl);
+  const hiEl=document.getElementById('hints');const hi=hiEl.getBoundingClientRect();const hintEls=[...hiEl.children];
+  const rightmost=Math.max(...hintEls.map(e=>e.getBoundingClientRect().right));
+  const rows=dEl.querySelectorAll('.deckrow');
+  out.deckIdle={screenW:Math.round(dh.width),cardW:Math.round(box('deck-idle')&&dEl.querySelector('.card').getBoundingClientRect().width),
+    hintsNaturalW:Math.round(hintEls.reduce((a,e)=>a+e.scrollWidth,0))+16*(hintEls.length-1),
+    hintsAvailW:Math.round(dh.width-32),rightmostHint:rightmost-dh.left,
+    hintsWrap:hintEls.some(e=>Math.round(e.getBoundingClientRect().height)>16),
+    rowGap:Math.round(rows[1].getBoundingClientRect().top-rows[0].getBoundingClientRect().bottom),
+    ctxToRow1:Math.round(rows[0].getBoundingClientRect().top-dEl.querySelector('.ctx').getBoundingClientRect().bottom),
+    gapAboveHints:Math.round(hi.top-rows[1].getBoundingClientRect().bottom),
+    parkedH:Math.round(dEl.querySelector('.pitem').getBoundingClientRect().height),
+    parkedTotalW:Math.round(dEl.querySelector('.parked').scrollWidth)};
+  return out;
+}
+window.addEventListener('load',()=>{
+  document.querySelectorAll('.screen').forEach(s=>{
+    const c=document.createElement('div');c.className='caption';
+    c.textContent=s.dataset.screen; s.parentElement.insertBefore(c,s);
+  });
+  document.title='MEASURE '+JSON.stringify(m());
+});
+document.fonts.ready.then(()=>{
+  document.querySelectorAll('.screen').forEach(s=>{if(!s.dataset.cap){s.dataset.cap=1;const c=document.createElement('div');c.className='caption';c.textContent=s.dataset.screen;s.parentElement.insertBefore(c,s);}});
+  try{document.title='MEASURE '+JSON.stringify(m());}catch(e){document.title='ERR '+e.message;}
+});
+try{document.title='MEASURE '+JSON.stringify(m());}catch(e){document.title='ERR '+e.message;}
+</script>
+</body>
+</html>
