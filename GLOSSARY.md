@@ -97,6 +97,10 @@ _Avoid_: detail view, terminal view
 The bottom-screen set of actions for the current context, such as the Selection or Focus Mode.
 _Avoid_: toolbar, quick actions, bottom bar
 
+**Composing**:
+The state where the Prompt field on the Action Deck holds focus and the Thor's keyboard is up; the top screen still scrolls to touch, but its D-pad does nothing.
+_Avoid_: typing mode, edit mode, input mode
+
 ## Security
 
 **Device**:
