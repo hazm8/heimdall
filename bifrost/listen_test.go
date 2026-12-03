@@ -25,18 +25,19 @@ func notYetAvailable() error {
 
 // A logon start binds before Tailscale has claimed the address. The daemon
 // must wait for the address rather than exit and leave the Thor with no way
-// in.
+// in. The address never changes: the last attempt is a real socket on it.
 func TestBindWithRetryWaitsForTheAddress(t *testing.T) {
+	const addr = "127.0.0.1:0"
 	attempts := 0
 	bind := func(network, address string) (net.Listener, error) {
 		attempts++
 		if attempts < 3 {
 			return nil, notYetAvailable()
 		}
-		return net.Listen("tcp", "127.0.0.1:0")
+		return net.Listen(network, address)
 	}
 
-	ln, err := bindWithRetry("127.0.0.1:0", bind, time.Millisecond, time.Now().Add(time.Minute))
+	ln, err := bindWithRetry(addr, bind, time.Millisecond, time.Now().Add(time.Minute))
 	if err != nil {
 		t.Fatalf("bind: %v", err)
 	}
