@@ -1,0 +1,9 @@
+{
+    "session.list": "viewer",
+    "session.active_list": "viewer",
+    "session.history": "viewer",
+    "session.resume": "operator",
+    "prompt.submit": "operator",
+    "session.interrupt": "operator",
+    "approval.respond": "operator"
+}

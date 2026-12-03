@@ -22,20 +22,9 @@ const (
 	Operator Role = "operator"
 )
 
-// The one method list Heimdall sends (GatewayMethod in :link). A method not
-// listed here is denied, whatever Role is asking.
-var methods = map[string]Role{
-	"session.list":        Viewer,
-	"session.active_list": Viewer,
-	"session.history":     Viewer,
-	"session.resume":      Operator,
-	"prompt.submit":       Operator,
-	"session.interrupt":   Operator,
-	"approval.respond":    Operator,
-}
-
 // allows: the Role is a superset of the method's minimum. An unknown method is
-// never allowed, so a new Hermes method needs an entry here before it is reachable.
+// never allowed, so a new Hermes method needs an entry in the allowlist
+// (allowlist_gen.go) before it is reachable.
 func (r Role) allows(method string) bool {
 	need, known := methods[method]
 	switch {

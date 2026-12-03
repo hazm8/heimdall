@@ -9,23 +9,35 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * The adapter may send only what Bifrost's allowlist knows (ADR-0003), and the pinned
- * contract is where that list lives. Renaming a method on one side alone fails here.
+ * The one allowlist: `protocol/allowlist.json`. The adapter's method enum and Bifrost's
+ * table are both generated from it, and the pinned contract must name the same methods.
+ * Renaming a method on one side alone fails here.
  */
 class GatewayMethodTest {
     @Test
     fun `the methods the adapter sends are exactly the pinned contract's`() {
-        val contract = Json.parseToJsonElement(File("protocol/gateway-contract.openrpc.json").readText()).jsonObject
-        val pinned =
-            contract
-                .getValue("methods")
-                .jsonArray
-                .map {
-                    it.jsonObject
-                        .getValue("name")
-                        .jsonPrimitive.content
-                }.toSet()
+        assertEquals(contractMethods(), GatewayMethod.entries.map { it.wire }.toSet())
+    }
 
-        assertEquals(GatewayMethod.entries.map { it.wire }.toSet(), pinned)
+    @Test
+    fun `the pinned contract names exactly the allowlist's methods`() {
+        assertEquals(allowlistMethods(), contractMethods())
+    }
+
+    private fun contractMethods(): Set<String> {
+        val contract = Json.parseToJsonElement(File("protocol/gateway-contract.openrpc.json").readText()).jsonObject
+        return contract
+            .getValue("methods")
+            .jsonArray
+            .map {
+                it.jsonObject
+                    .getValue("name")
+                    .jsonPrimitive.content
+            }.toSet()
+    }
+
+    private fun allowlistMethods(): Set<String> {
+        val allowlist = Json.parseToJsonElement(File("protocol/allowlist.json").readText()).jsonObject
+        return allowlist.keys
     }
 }

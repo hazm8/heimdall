@@ -91,7 +91,8 @@ func sessionOf(params json.RawMessage) string {
 
 // refusal is what a device gets for a method its Role does not cover: the same
 // JSON-RPC error Hermes gives for a bad call, so the app's GatewayFailure path
-// shows it without any Bifrost-specific handling.
+// shows it without any Bifrost-specific handling. The method is named in the
+// error data, so the device can tell which call was turned away.
 func refusal(id json.RawMessage, method string) []byte {
 	body := map[string]any{
 		"jsonrpc": "2.0",
@@ -99,17 +100,20 @@ func refusal(id json.RawMessage, method string) []byte {
 		"error": map[string]any{
 			"code":    403,
 			"message": "forbidden",
-			"data":    map[string]any{"reason": "forbidden"},
+			"data":    map[string]any{"reason": "forbidden", "method": method},
 		},
 	}
 	raw, _ := json.Marshal(body)
 	return raw
 }
 
-// allowedParams keeps `session.create` (and anything else the Role permits) from
-// reaching Hermes with an argument ADR-0003 names: yolo, keys, base_url and the rest.
-func allowedParams(method string, params json.RawMessage) bool {
-	if method != "session.create" {
+// allowedParams refuses any call that carries a parameter ADR-0003 names: yolo,
+// api_key, base_url and the rest. The ban is not tied to one method — a Thor
+// must never hand Hermes a Session that runs without approval, whatever the
+// call is dressed up as — and the method list holds no session-creating call
+// for the ban to hide behind.
+func allowedParams(params json.RawMessage) bool {
+	if len(params) == 0 {
 		return true
 	}
 	var p map[string]json.RawMessage
@@ -152,12 +156,6 @@ func auditDetail(method string, params json.RawMessage) event {
 		}
 		json.Unmarshal(params, &p)
 		return event{"choice": p.Choice}
-	case "session.create":
-		var p struct {
-			Title string `json:"title"`
-		}
-		json.Unmarshal(params, &p)
-		return event{"title": p.Title}
 	}
 	return nil
 }

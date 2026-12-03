@@ -15,7 +15,19 @@ cd bifrost
 go build -o bifrost.exe .                                   # console build: pair, revoke, devices
 go build -ldflags "-H windowsgui" -o bifrostd.exe .         # no console window, for the task
 go test ./...
+go generate ./...                                            # the method table from link/protocol/allowlist.json
 ```
+
+## The method allowlist
+
+Bifrost admits only the methods in `link/protocol/allowlist.json`, each with the
+minimum Role it needs (ADR-0003). That file is the only place the list is written
+down: `allowlist_gen.go` is generated from it (`go generate ./...`), and the Thor's
+adapter is generated from the same file, so the two cannot drift. A Go test fails
+when the committed table no longer matches the policy.
+
+A method that is not on the list is denied to every Role, `session.create` included:
+a Thor cannot start a Session on the PC.
 
 ## Run
 
@@ -73,5 +85,5 @@ Type the code and `100.122.88.89:8790` into Heimdall's Setup screen.
 - A dial shells out to `hermes gateway attach --json`, which costs about 6 seconds (a
   Python CLI start). It is paid once per device socket, not per call. `mint()` is the
   single place to replace with a cheaper minting route.
-- `main.go` holds the allowlist: the seven methods in `GatewayMethod` and nothing else.
+- `allowlist_gen.go` holds the method table, generated from `link/protocol/allowlist.json`.
   A new Hermes method needs an entry there before a device can send it.

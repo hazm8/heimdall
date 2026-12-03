@@ -21,3 +21,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - name: Format, detekt, Android Lint, tests and architecture rules
         run: ./gradlew check --console=plain
+
+  bifrost:
+    # Bifrost is a Go program Gradle does not build (ADR-0003), so its tests are
+    # the other half of the gate: they catch a method table that no longer
+    # matches the one allowlist.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bifrost
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Bifrost tests
+        run: go test ./...

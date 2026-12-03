@@ -255,11 +255,11 @@ func relay(deviceSide, upstreamSide *peer, device *Device, ac *audit) {
 			}
 			f, ok := parseFrame(data)
 			if kind != websocket.TextMessage || !ok || f.Method == "" {
-				deviceSide.write(websocket.TextMessage, refusal(f.ID, ""))
+				deviceSide.write(websocket.TextMessage, refusal(f.ID, f.Method))
 				continue
 			}
 			permitted := device.Role.allows(f.Method) &&
-				allowedParams(f.Method, f.Params) &&
+				allowedParams(f.Params) &&
 				(f.Method != "approval.respond" || approvalChoice(f.Params))
 			session := sessionOf(f.Params)
 			if !permitted {

@@ -34,24 +34,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicLong
 
-/**
- * The one `hermes-gateway-v1` method list Heimdall sends.
- *
- * A call can only name a method through this enum, so nothing outside Bifrost's Role
- * allowlist (ADR-0003) can be sent by accident.
- */
-internal enum class GatewayMethod(
-    val wire: String,
-) {
-    ListSessions("session.list"),
-    ListActiveSessions("session.active_list"),
-    Transcript("session.history"),
-    Resume("session.resume"),
-    Prompt("prompt.submit"),
-    Interrupt("session.interrupt"),
-    Approval("approval.respond"),
-}
-
 /** A call Bifrost or Hermes refused, or that never came back. Callers turn these into values. */
 internal class GatewayFailure(
     message: String,
@@ -101,8 +83,8 @@ class BifrostConnection(
 
     override suspend fun listStoredSessions(): List<Session> =
         withContext(Dispatchers.IO) {
-            val stored = decode<SessionListResult>(call(GatewayMethod.ListSessions)).sessions
-            val active = decode<SessionActiveListResult>(call(GatewayMethod.ListActiveSessions)).sessions
+            val stored = decode<SessionListResult>(call(GatewayMethod.SessionList)).sessions
+            val active = decode<SessionActiveListResult>(call(GatewayMethod.SessionActiveList)).sessions
             val byId = active.associateBy { it.id }
             stored.map { row ->
                 row.toSession(byId[row.id], statuses[row.id]).also { sessions[it.id] = it }
@@ -115,7 +97,9 @@ class BifrostConnection(
         withContext(Dispatchers.IO) {
             val resumed =
                 try {
-                    decode<SessionResumeResult>(call(GatewayMethod.Resume, stringParams("session_id" to sessionId)))
+                    decode<SessionResumeResult>(
+                        call(GatewayMethod.SessionResume, stringParams("session_id" to sessionId)),
+                    )
                 } catch (failure: GatewayFailure) {
                     throw IllegalArgumentException("Unknown Session: $sessionId", failure)
                 }
@@ -127,7 +111,7 @@ class BifrostConnection(
             val history =
                 try {
                     decode<SessionHistoryResult>(
-                        call(GatewayMethod.Transcript, stringParams("session_id" to sessionId)),
+                        call(GatewayMethod.SessionHistory, stringParams("session_id" to sessionId)),
                     )
                 } catch (_: GatewayFailure) {
                     return@withContext emptyList()
@@ -152,7 +136,7 @@ class BifrostConnection(
                 // A submit is refused (permission_denied) from a connection that has not
                 // attached to the Session; attaching here keeps the side effect to a press.
                 resumeSession(sessionId)
-                val result = decode<PromptSubmitResult>(call(GatewayMethod.Prompt, params))
+                val result = decode<PromptSubmitResult>(call(GatewayMethod.PromptSubmit, params))
                 PromptResult(success = true, messageId = result.userRowId?.let { "row-$it" } ?: result.admissionId)
             } catch (failure: GatewayFailure) {
                 PromptResult(success = false, error = failure.message)
@@ -165,7 +149,7 @@ class BifrostConnection(
     override suspend fun interruptSession(sessionId: String) {
         withContext(Dispatchers.IO) {
             try {
-                call(GatewayMethod.Interrupt, stringParams("session_id" to sessionId))
+                call(GatewayMethod.SessionInterrupt, stringParams("session_id" to sessionId))
             } catch (_: GatewayFailure) {
                 // An unknown Session has nothing to stop, which the interface calls success.
             }
@@ -186,7 +170,7 @@ class BifrostConnection(
                     put("choice", JsonPrimitive(if (approve) "approve" else "deny"))
                 }
             try {
-                val result = decode<ApprovalRespondResult>(call(GatewayMethod.Approval, params))
+                val result = decode<ApprovalRespondResult>(call(GatewayMethod.ApprovalRespond, params))
                 if (result.resolved == 0L) {
                     return@withContext ApprovalResult(success = false, error = "No pending Approval: $approvalId")
                 }

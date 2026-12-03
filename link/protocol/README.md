@@ -8,6 +8,23 @@ methods Heimdall sends, plus every schema their results reach.
 `link/build/generated/protocol`. Every build regenerates them (`:link:generateProtocol`),
 so they cannot drift from the contract and are never edited.
 
+## The one allowlist
+
+`allowlist.json` is the only place the method list is written down: each method and
+the minimum Role it needs (ADR-0003).
+
+```json
+{ "session.list": "viewer", "prompt.submit": "operator" }
+```
+
+Two things are generated from it, so they cannot name different methods:
+
+- the Thor's `GatewayMethod` enum, on every build (`:link:generateProtocol`);
+- Bifrost's method table, `bifrost/allowlist_gen.go` (`cd bifrost && go generate ./...`).
+
+The pinned contract has to name the same methods: a `:link` test fails when it does not,
+and a Go test fails when Bifrost's table does not.
+
 ## Regenerate the models
 
 ```bash
@@ -24,7 +41,8 @@ That re-pins the extract and the models together. Then check two things:
 
 - a method the adapter sends and Hermes no longer offers, or a field that changed type,
   fails `./gradlew check` rather than the Thor;
-- a new method worth sending needs an entry in `GatewayMethod` (ADR-0003's allowlist).
+- a new method worth sending needs an entry in `allowlist.json` (ADR-0003's allowlist),
+  and `go generate ./...` in `bifrost/` afterwards.
 
 Closed sets (`enum` in the contract) become `String`, so a value Hermes adds later
 degrades to a domain default instead of failing to decode. Add the mapping by hand if a

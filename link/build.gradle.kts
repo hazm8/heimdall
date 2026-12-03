@@ -9,19 +9,35 @@ plugins {
 
 // The wire models are generated from the pinned hermes-gateway-v1 contract, so they can
 // never be hand-edited: `python3 link/protocol/generate.py` re-pins the contract from
-// Hermes, and every build regenerates the Kotlin from it. See protocol/README.md.
+// Hermes, and every build regenerates the Kotlin from it. The adapter's method enum
+// comes from the one allowlist (protocol/allowlist.json) that also generates Bifrost's
+// table, so the Thor and the proxy cannot name different methods. See protocol/README.md.
 val generateProtocol by tasks.registering(Exec::class) {
     group = "build"
     description = "Generate the hermes-gateway-v1 models into build/generated/protocol."
     val contract = file("protocol/gateway-contract.openrpc.json")
+    val allowlist = file("protocol/allowlist.json")
     val output =
         layout.buildDirectory.file(
             "generated/protocol/kotlin/io/github/hazm8/heimdall/link/protocol/GatewayContract.kt",
         )
+    val methodOutput =
+        layout.buildDirectory.file(
+            "generated/protocol/kotlin/io/github/hazm8/heimdall/link/GatewayMethod.kt",
+        )
     inputs.file(contract)
+    inputs.file(allowlist)
     inputs.file(file("protocol/generate.py"))
     outputs.file(output)
-    commandLine("python3", "protocol/generate.py", "--out", output.get().asFile.absolutePath)
+    outputs.file(methodOutput)
+    commandLine(
+        "python3",
+        "protocol/generate.py",
+        "--out",
+        output.get().asFile.absolutePath,
+        "--method-out",
+        methodOutput.get().asFile.absolutePath,
+    )
 }
 
 kotlin {
