@@ -19,6 +19,8 @@ func main() {
 	switch os.Args[1] {
 	case "serve":
 		serve(os.Args[2:])
+	case "status":
+		statusCmd(os.Args[2:])
 	case "pair":
 		pair(os.Args[2:])
 	case "revoke":
@@ -34,11 +36,13 @@ func usage() {
 	fmt.Fprint(os.Stderr, `bifrost — the Thor's way into Hermes
 
   bifrost serve    run the proxy (the scheduled task runs this)
+  bifrost status   say whether the Thor has a way in, and why not
   bifrost pair     --name <device> [--role viewer|operator]  print a Pairing Code
   bifrost revoke   --name <device>
   bifrost devices  list paired devices and when each was last seen
 
 serve flags: -listen <host:port> -admin <host:port> -data <dir> -hermes <path>
+status flags: -data <dir> -json
 `)
 	os.Exit(2)
 }

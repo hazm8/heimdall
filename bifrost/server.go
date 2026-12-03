@@ -5,8 +5,10 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
 	"sync"
 	"time"
@@ -77,21 +79,26 @@ func serve(args []string) {
 	logFile := fs.String("log", "", "write the daemon log here (the scheduled task does; a terminal build logs to stderr)")
 	fs.Parse(args)
 
+	// Every way out of the daemon leaves a record behind, written before the
+	// log is even open, because "the port closed and nobody knows why" is the
+	// failure this exists to end.
+	st := newStatusWriter(*data)
+
 	if *logFile != "" {
 		file, err := os.OpenFile(*logFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 		if err != nil {
-			log.Fatalf("bifrost: cannot open %s: %v", *logFile, err)
+			st.fatal("cannot open %s: %v", *logFile, err)
 		}
 		log.SetOutput(file)
 	}
 
 	store, err := openStore(*data)
 	if err != nil {
-		log.Fatalf("bifrost: cannot open %s: %v", *data, err)
+		st.fatal("cannot open %s: %v", *data, err)
 	}
 	ac, err := newAudit(*data)
 	if err != nil {
-		log.Fatalf("bifrost: cannot open the audit log: %v", err)
+		st.fatal("cannot open the audit log: %v", err)
 	}
 
 	live := &sockets{byName: map[string][]*websocket.Conn{}}
@@ -118,21 +125,35 @@ func serve(args []string) {
 		deviceSocket(w, r, store, ac, live, *hermes)
 	})
 
-	go adminServer(*admin, store, ac, live, *listen)
+	go adminServer(*admin, store, ac, live, *listen, st)
 
-	ln, err := bindWhenReady(*listen)
+	ln, err := bindWhenReady(*listen, func(w waiting) { st.waiting(*listen, w) })
 	if err != nil {
-		log.Fatalf("bifrost: %v", err)
+		st.fatal("cannot listen on %s: %v", *listen, err)
 	}
+	st.listening(*listen)
 	log.Printf("bifrost listening on ws://%s/ws (admin %s)", *listen, *admin)
+
+	// A console build is stopped with Ctrl-C. Say so, so a later reader can
+	// tell a deliberate stop from a crash. The task's own stop is a kill and
+	// cannot be recorded here; `bifrost status` catches that gap by asking the
+	// address instead of trusting the file.
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt)
+	go func() {
+		<-stop
+		st.stopped("stopped by hand")
+		os.Exit(0)
+	}()
+
 	if err := http.Serve(ln, mux); err != nil {
-		log.Fatalf("bifrost: %v", err)
+		st.fatal("serve: %v", err)
 	}
 }
 
 // adminServer is loopback only: the `bifrost pair|revoke|devices` commands run as
 // the same user and talk to it. Nothing on the network can reach these routes.
-func adminServer(addr string, store *Store, ac *audit, live *sockets, listen string) {
+func adminServer(addr string, store *Store, ac *audit, live *sockets, listen string, st *statusWriter) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /codes", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
@@ -173,7 +194,7 @@ func adminServer(addr string, store *Store, ac *audit, live *sockets, listen str
 		answer(w, 200, "", map[string]any{"devices": store.list()})
 	})
 	if err := http.ListenAndServe(addr, mux); err != nil {
-		log.Fatalf("bifrost admin: %v", err)
+		st.fatal("bifrost admin: %v", err)
 	}
 }
 
@@ -341,4 +362,66 @@ func devices(args []string) {
 		}
 		fmt.Printf("%-16s %-9s last seen %s\n", d.Name, d.Role, seen)
 	}
+}
+
+// statusCmd answers "can the Thor get in right now?" from the record the
+// daemon leaves on disk, and from whether the address answers. It is the
+// alarm the daemon cannot raise itself: it exits non-zero whenever the answer
+// is no, so a scheduled check is just
+//
+//	bifrost status || schtasks /run /tn Bifrost
+func statusCmd(args []string) {
+	fs := flag.NewFlagSet("status", flag.ExitOnError)
+	data := fs.String("data", defaultDataDir(), "device database and audit directory")
+	asJSON := fs.Bool("json", false, "print the record as JSON, for a machine")
+	fs.Parse(args)
+
+	record, err := readStatus(*data)
+	recorded := err == nil
+	if !recorded {
+		record = status{}
+	}
+	v := assess(record, recorded, answers(record.Address), time.Now())
+
+	if *asJSON {
+		report := struct {
+			status
+			Open bool `json:"open"`
+		}{record, v.Open}
+		raw, err := json.MarshalIndent(report, "", "  ")
+		if err != nil {
+			log.Fatalf("bifrost status: %v", err)
+		}
+		fmt.Println(string(raw))
+	} else {
+		fmt.Println(v.Headline)
+		for _, fact := range v.Facts {
+			fmt.Println("  " + fact)
+		}
+		if !recorded {
+			fmt.Println("  (looked in " + *data + ")")
+		}
+		if v.Hint != "" {
+			fmt.Println()
+			fmt.Println(v.Hint)
+		}
+	}
+	if !v.Open {
+		os.Exit(1)
+	}
+}
+
+// answers says whether something is listening on addr right now. The record on
+// disk can be stale — a killed daemon cannot write its own obituary — so the
+// address itself is the last word.
+func answers(addr string) bool {
+	if addr == "" {
+		return false
+	}
+	conn, err := net.DialTimeout("tcp", addr, 2*time.Second)
+	if err != nil {
+		return false
+	}
+	conn.Close()
+	return true
 }
