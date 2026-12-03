@@ -41,6 +41,15 @@ Register-ScheduledTask -TaskName 'Bifrost' -Action $action -Trigger $trigger -Se
 `schtasks /Create` is refused on this machine (access denied); `Register-ScheduledTask`
 is not.
 
+### Starting before Tailscale is up
+
+At logon the task starts before Tailscale has claimed `100.122.88.89`, and the bind
+fails with *"the requested address is not valid in its context"*. That is readiness,
+not fault, so Bifrost waits for the address rather than exiting: it retries the bind
+once a second for up to a minute, says so once in the log, and serves as soon as the
+address arrives. Any other bind failure (a port already in use, a bad address) is
+reported at once — the task's restart-on-failure covers those.
+
 ## Pair a Thor
 
 ```bash

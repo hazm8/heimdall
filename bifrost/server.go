@@ -120,8 +120,12 @@ func serve(args []string) {
 
 	go adminServer(*admin, store, ac, live, *listen)
 
+	ln, err := bindWhenReady(*listen)
+	if err != nil {
+		log.Fatalf("bifrost: %v", err)
+	}
 	log.Printf("bifrost listening on ws://%s/ws (admin %s)", *listen, *admin)
-	if err := http.ListenAndServe(*listen, mux); err != nil {
+	if err := http.Serve(ln, mux); err != nil {
 		log.Fatalf("bifrost: %v", err)
 	}
 }
