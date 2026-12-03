@@ -10,7 +10,11 @@ import (
 
 const (
 	bindRetryInterval = time.Second
-	bindRetryTimeout  = time.Minute
+	// Five minutes, not one: on a cold boot Tailscale can take longer than a
+	// minute to claim the address, and a logon task that gives up leaves the
+	// Thor with no way in until someone notices. Waiting costs nothing here —
+	// the daemon is a background task — while giving up costs a device.
+	bindRetryTimeout = 5 * time.Minute
 )
 
 // wsaAddrNotAvailable is WSAEADDRNOTAVAIL. Windows reports it as a raw errno,
