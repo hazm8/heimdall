@@ -118,7 +118,8 @@ invariants, error modes, ordering. Don't narrate the code.
 ### Issue tracker
 
 Issues live in GitHub Issues on `hazm8/heimdall`, managed with the `gh` CLI. See
-`docs/agents/issue-tracker.md`.
+`docs/agents/issue-tracker.md` for the commands and `docs/agents/workflow.md` for
+the ticket → branch → gate → PR loop and the branch-hygiene rules.
 
 ### Domain docs
 
