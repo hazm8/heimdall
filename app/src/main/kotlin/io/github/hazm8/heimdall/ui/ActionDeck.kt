@@ -214,11 +214,11 @@ private fun ActionCard(
             modifier
                 .height(96.dp)
                 .alpha(if (action.enabled) 1f else 0.35f)
-                .background(HeimdallTokens.Card, RoundedCornerShape(10.dp))
+                .background(HeimdallTokens.Card, RoundedCornerShape(HeimdallRadius.Card))
                 .border(
                     width = 1.dp,
                     color = if (action.enabled) enabledColor else HeimdallTokens.Card,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(HeimdallRadius.Card),
                 ).clickable(enabled = action.enabled) { action.onClick() }
                 .padding(HeimdallSpacing.Md),
         verticalArrangement = Arrangement.Center,
@@ -269,7 +269,7 @@ private fun ParkedCarousel() {
                     Modifier
                         .alpha(0.35f)
                         .height(64.dp)
-                        .background(HeimdallTokens.Card, RoundedCornerShape(10.dp))
+                        .background(HeimdallTokens.Card, RoundedCornerShape(HeimdallRadius.Card))
                         .padding(horizontal = HeimdallSpacing.Lg, vertical = HeimdallSpacing.Md),
                 verticalArrangement = Arrangement.Center,
             ) {

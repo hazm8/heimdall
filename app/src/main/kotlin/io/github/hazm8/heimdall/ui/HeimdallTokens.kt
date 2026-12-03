@@ -121,3 +121,8 @@ object HeimdallSpacing {
     val Lg = 16.dp
     val Xl = 24.dp
 }
+
+/** The one corner radius in the app: Cards, Deck cards and the Pair button. */
+object HeimdallRadius {
+    val Card = 10.dp
+}

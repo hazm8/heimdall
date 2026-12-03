@@ -42,20 +42,39 @@ import kotlinx.coroutines.launch
  * The fields live on the bottom screen, where the keyboard is; the top screen shows
  * the same two values so the user sees what they typed without the keyboard covering
  * it. See GLOSSARY.md:Pairing Code.
+ *
+ * What a Pairing Code is belongs to the pairing itself ([Pairing]): the field asks
+ * that rule when a code is typed, this class asks it when the Pair button is judged,
+ * and the request asks it before it sends anything. So the three cannot disagree.
  */
 class SetupState(
     initialNotice: String? = null,
     private val pairWith: suspend (String, String) -> Pairing = BifrostPairing()::pair,
 ) {
     var address by mutableStateOf("")
+
+    /** The Pairing Code as it reads: only ever what [typeCode] made of what was typed. */
     var code by mutableStateOf("")
+        private set
+
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf(initialNotice)
         private set
 
+    /**
+     * What the user typed in the Pairing Code field, made into a code by the one rule.
+     *
+     * The field calls this and nothing else, so the code it shows is the code that
+     * will be sent.
+     */
+    fun typeCode(typed: String) {
+        code = Pairing.normalise(typed)
+    }
+
+    /** The Pair button is live once there is an address and a whole Pairing Code. */
     val ready: Boolean
-        get() = address.isNotBlank() && code.length == CODE_LENGTH && !busy
+        get() = address.isNotBlank() && Pairing.isComplete(code) && !busy
 
     fun pair(
         scope: CoroutineScope,
@@ -72,10 +91,6 @@ class SetupState(
             busy = false
         }
     }
-
-    private companion object {
-        const val CODE_LENGTH = 10
-    }
 }
 
 /** The top screen while pairing: what to type, and what was typed. */
@@ -91,7 +106,7 @@ fun SetupScreen(
         Text("PAIR WITH BIFROST", style = HeimdallTokens.LabelStrong, color = HeimdallTokens.Gold)
         Text(
             "On the PC run  bifrost pair --name thor  and type the address and the " +
-                "10-character code on the bottom screen.",
+                "${Pairing.CODE_LENGTH}-character code on the bottom screen.",
             style = HeimdallTokens.Body,
             color = HeimdallTokens.Mist,
         )
@@ -117,7 +132,7 @@ private fun Mirror(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .background(HeimdallTokens.Card, RoundedCornerShape(10.dp))
+                .background(HeimdallTokens.Card, RoundedCornerShape(HeimdallRadius.Card))
                 .padding(HeimdallSpacing.Md),
         verticalArrangement = Arrangement.spacedBy(HeimdallSpacing.Xs),
     ) {
@@ -156,8 +171,8 @@ fun SetupDeck(
         SetupField(
             label = "Pairing Code",
             value = setup.code,
-            onValueChange = { typed -> setup.code = typed.uppercase().filter { it.isLetterOrDigit() }.take(10) },
-            placeholder = "10 characters",
+            onValueChange = { typed -> setup.typeCode(typed) },
+            placeholder = "${Pairing.CODE_LENGTH} characters",
             keyboardOptions =
                 KeyboardOptions(
                     capitalization = KeyboardCapitalization.Characters,
@@ -218,8 +233,11 @@ private fun PairAction(
             Modifier
                 .fillMaxWidth()
                 .height(64.dp)
-                .border(1.dp, if (ready) HeimdallTokens.Gold else HeimdallTokens.Card, RoundedCornerShape(10.dp))
-                .background(HeimdallTokens.Card, RoundedCornerShape(10.dp))
+                .border(
+                    1.dp,
+                    if (ready) HeimdallTokens.Gold else HeimdallTokens.Card,
+                    RoundedCornerShape(HeimdallRadius.Card),
+                ).background(HeimdallTokens.Card, RoundedCornerShape(HeimdallRadius.Card))
                 .clickable(enabled = ready) { onPair() },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,

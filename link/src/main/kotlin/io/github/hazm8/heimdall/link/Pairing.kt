@@ -21,6 +21,9 @@ import java.util.concurrent.TimeUnit
  * A [Paired] carries everything the device needs to connect and nothing it must ask
  * for again; a [Refused] carries Bifrost's own sentence ("wrong Pairing Code"), which
  * is safe to show — it never contains a token.
+ *
+ * The companion holds the other half of pairing: what a Pairing Code is, so the field
+ * that takes it, the button that sends it and the request itself cannot disagree.
  */
 sealed interface Pairing {
     data class Paired(
@@ -33,6 +36,40 @@ sealed interface Pairing {
     data class Refused(
         val message: String,
     ) : Pairing
+
+    companion object {
+        /**
+         * How many characters a Pairing Code has: Bifrost prints ten alphanumerics
+         * from an alphabet without look-alikes (ADR-0003).
+         */
+        const val CODE_LENGTH = 10
+
+        /**
+         * The Pairing Code as it should read: upper case, letters and digits only.
+         *
+         * A person reads the Code off the PC screen and types it, so lower case,
+         * spaces and hyphens go in by accident; none of them are in a Code. Every
+         * character that could be in a Code is kept, so a Code that is too long is
+         * still too long: nothing is cut away to make it fit.
+         */
+        fun normalise(typed: String): String = typed.filter { it.isCodeCharacter() }.uppercase()
+
+        /**
+         * True when [code] holds a whole Pairing Code: [CODE_LENGTH] of them.
+         *
+         * It asks [normalise], so the field, the Pair button and the request all
+         * answer the same way about the same keystrokes.
+         */
+        fun isComplete(code: String): Boolean = normalise(code).length == CODE_LENGTH
+
+        /**
+         * ASCII letters and digits: the only characters Bifrost puts in a Code.
+         *
+         * ASCII only, because upper casing some other letter changes its length
+         * ("ß" becomes "SS"), which would make a Code look complete when it is not.
+         */
+        private fun Char.isCodeCharacter(): Boolean = this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'
+    }
 }
 
 /**
@@ -60,12 +97,11 @@ class BifrostPairing internal constructor(
         withContext(Dispatchers.IO) {
             val host = hostOf(address)
             if (host == null) return@withContext Pairing.Refused(ADDRESS_HELP)
-            val trimmed = code.trim().uppercase()
-            if (trimmed.length != PAIRING_CODE_LENGTH) {
-                return@withContext Pairing.Refused("A Pairing Code is $PAIRING_CODE_LENGTH characters")
+            if (!Pairing.isComplete(code)) {
+                return@withContext Pairing.Refused("A Pairing Code is ${Pairing.CODE_LENGTH} characters")
             }
             try {
-                exchange(host, trimmed)
+                exchange(host, Pairing.normalise(code))
             } catch (failure: IOException) {
                 Pairing.Refused("Cannot reach Bifrost at $host: ${failure.message ?: "no answer"}")
             } catch (failure: SerializationException) {
@@ -102,7 +138,6 @@ class BifrostPairing internal constructor(
     }
 
     private companion object {
-        const val PAIRING_CODE_LENGTH = 10
         const val TIMEOUT_SECONDS = 10L
         const val ADDRESS_HELP = "Enter Bifrost's address, like 100.122.88.89:8790"
         const val NO_TOKEN = "Bifrost sent no device token"

@@ -77,7 +77,19 @@ class BifrostConnection(
     private val endpoint: String,
     private val deviceToken: String,
 ) : HermesGateway {
-    private val client = OkHttpClient()
+    /**
+     * Bifrost mints an upstream ticket before it upgrades this socket, and minting
+     * starts the Hermes CLI, which costs about five seconds. The handshake therefore
+     * takes longer than OkHttp's ten-second default read timeout, and the device
+     * would give up just before the socket came up. Give the handshake room; the
+     * timeout that matters once it is up is the per-call one below.
+     */
+    private val client =
+        OkHttpClient
+            .Builder()
+            .readTimeout(WS_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
+
     private val pending = ConcurrentHashMap<Long, CompletableFuture<JsonElement>>()
     private val nextId = AtomicLong(1)
     private val statuses = ConcurrentHashMap<String, SessionStatus>()
@@ -276,6 +288,9 @@ class BifrostConnection(
     private companion object {
         /** A stuck Bifrost must not wedge the UI; the call fails and the caller shows why. */
         const val RPC_TIMEOUT_SECONDS = 15L
+
+        /** The handshake waits for Bifrost to mint an upstream ticket; see [client]. */
+        const val WS_READ_TIMEOUT_SECONDS = 30L
 
         /** Hermes adds fields within a version; the generated models carry what Heimdall reads. */
         val json = Json { ignoreUnknownKeys = true }
