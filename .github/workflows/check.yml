@@ -24,7 +24,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh pr view ${{ github.event.pull_request.number }} --json body -q .body \
+          gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }} --jq .body \
             | grep -Eq 'Closes #[0-9]+' \
             || { echo "::error::PR body must contain 'Closes #<n>' -- see AGENTS.md, Hard rules."; exit 1; }
       - uses: actions/checkout@v5
