@@ -112,6 +112,17 @@ invariants, error modes, ordering. Don't narrate the code.
 - Talk to Hermes only through its own protocol (`hermes-gateway-v1`) via
   Bifrost. Never reach into Hermes internals.
 - Keep changes small and focused: one concern per commit and per PR.
+- **The issue tracker is the record.** A GitHub issue is the only place that says
+  what is outstanding. A Kanban card is a runtime handle for one agent's work,
+  and nobody reads it later. A finding, candidate, idea or bug that is not an
+  issue does not exist: filing is part of the work, not a follow-up.
+- **A card carries its issue before work starts.** The first line of the card
+  body is `Issue: #<n>`, and that issue is open. No issue, no work — file it
+  first, then claim the card.
+- **A PR closes an issue.** `Closes #<n>` in the body; CI rejects a PR without
+  one, because a change with no ticket behind it cannot be traced later.
+- **A card closes only when its issue does.** Closing a card on its own loses the
+  work.
 
 ## Agent skills
 
