@@ -116,8 +116,12 @@ A Role that can read Sessions, Transcripts and Approvals but change nothing.
 _Avoid_: read-only user
 
 **Operator**:
-A Role that can also send Prompts, interrupt, answer Approvals and create Sessions.
+A Role that can also send Prompts, interrupt and answer Approvals. Creating a Session is on no Role's list: a Thor cannot start a Session on the PC.
 _Avoid_: admin
+
+**Allowlist**:
+The one list of the `hermes-gateway-v1` methods Heimdall may send, each with the minimum Role it needs. Bifrost denies anything not on it, whatever Role is asking.
+_Avoid_: method map, permission table
 
 **Pairing Code**:
 A short, single-use code shown on the PC and typed on the Thor to enrol a new Device.

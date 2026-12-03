@@ -50,7 +50,9 @@ bug.
 - `bifrost/`: the PC-side proxy, Go, built and tested with `go build` / `go test` (see
   `bifrost/README.md`). It admits a Thor by token, applies ADR-0003's Role allowlist and
   audit, and passes frames through to Hermes's own `/api/ws`. Nothing in `:app` or `:link`
-  knows it exists: to Heimdall it is just a WebSocket with a bearer token.
+  knows it exists: to Heimdall it is just a WebSocket with a bearer token. Its method
+  table is generated from `link/protocol/allowlist.json`, the same file the Thor's
+  adapter is generated from, so the two halves cannot name different methods.
 
 ### Allowed Module Dependencies
 
