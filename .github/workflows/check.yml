@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+  pull-requests: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -13,6 +17,16 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      - name: Every PR closes an issue
+        # AGENTS.md, Hard rules: the GitHub issue is the record. A PR with no
+        # ticket behind it cannot be traced later, so it fails before the build.
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }} --jq .body \
+            | grep -Eq 'Closes #[0-9]+' \
+            || { echo "::error::PR body must contain 'Closes #<n>' -- see AGENTS.md, Hard rules."; exit 1; }
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with:
