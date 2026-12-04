@@ -211,21 +211,23 @@ class BifrostConnection private constructor(
 
     override suspend fun resumeSession(sessionId: String): Session =
         withContext(Dispatchers.IO) {
-            attached += sessionId
             val snapshot =
                 try {
-                    decode<CanonicalSnapshot>(call(GatewayMethod.SessionResume, resumeParams(sessionId)))
+                    attach(sessionId)
                 } catch (failure: GatewayFailure) {
-                    attached -= sessionId
                     // Hermes's own reason, not a guess: saying "unknown" for, say, a Session
                     // already live would invent a cause (see GLOSSARY.md:Refusal).
                     throw IllegalArgumentException(failure.message, failure)
                 }
-            val approval = snapshot.pendingApproval()
-            // The snapshot is authoritative for what is waiting: remember it here as
+            // A fresh snapshot is authoritative for what is waiting: remember it here as
             // [joinLive] does, or the next listing would rebuild the row without it. One
             // that settled while this Device was away must be forgotten, not shown stale.
-            if (approval != null) approvals[sessionId] = approval else forgetApproval(sessionId)
+            // No snapshot means this socket was already joined, so the events it has been
+            // receiving keep [approvals] current.
+            if (snapshot != null) {
+                snapshot.pendingApproval()?.let { approvals[sessionId] = it } ?: forgetApproval(sessionId)
+            }
+            val approval = approvals[sessionId]
             // A prompt already waiting makes the Session Waiting, not Working: the turn is
             // parked on the user and the Deck must offer the answer.
             val status = if (approval != null) SessionStatus.Waiting else SessionStatus.Working
@@ -275,16 +277,12 @@ class BifrostConnection private constructor(
                 }
             try {
                 // A submit is refused (permission_denied) from a connection that has not
-                // attached to the Session; attaching here keeps the side effect to a press.
-                // The returned snapshot is not needed, only the join.
-                call(GatewayMethod.SessionResume, resumeParams(sessionId))
-                attached += sessionId
+                // attached to the Session, so join it if this socket has not already. That
+                // is the whole effect wanted here, not the snapshot.
+                attach(sessionId)
                 val result = decode<PromptSubmitResult>(call(GatewayMethod.PromptSubmit, params))
                 PromptResult(success = true, messageId = result.userRowId?.let { "row-$it" } ?: result.admissionId)
             } catch (failure: GatewayFailure) {
-                PromptResult(success = false, error = failure.message)
-            } catch (failure: IllegalArgumentException) {
-                // resumeSession's refusal: Hermes's reason, carried through as it came.
                 PromptResult(success = false, error = failure.message)
             }
         }
@@ -795,34 +793,48 @@ class BifrostConnection private constructor(
      * The authority pushes an Approval as an event, so being attached when it is raised is
      * what delivers it; the snapshot also names any prompt already waiting, which is how a
      * Session opened mid-approval shows its answer.
-     *
-     * `omit_messages` keeps the join cheap: the Deck pages a Transcript through
-     * `session.history` and has no use for the whole of it here.
      */
     private suspend fun joinLive(sessionIds: List<String>) {
         for (sessionId in sessionIds) {
-            if (!attached.add(sessionId)) continue
             try {
-                val snapshot =
-                    decode<CanonicalSnapshot>(
-                        call(GatewayMethod.SessionResume, resumeParams(sessionId, omitMessages = true)),
-                    )
-                snapshot.pendingApproval()?.let { approvals[sessionId] = it }
+                attach(sessionId)?.pendingApproval()?.let { approvals[sessionId] = it }
             } catch (_: GatewayFailure) {
                 // A Session that vanished mid-listing joins on the next one.
-                attached.remove(sessionId)
             }
         }
     }
 
-    /** `session.resume`'s parameters; [omitMessages] skips the Transcript the caller has no use for. */
-    private fun resumeParams(
-        sessionId: String,
-        omitMessages: Boolean = false,
-    ): JsonObject =
+    /**
+     * Attach this socket to the Session's live feed, unless it already has.
+     *
+     * Hermes admits `prompt.submit` only from a connection it has attached, so a call that
+     * needs the join makes it. A second resume of a Session this socket already joined buys
+     * nothing: the feed is the same one. It is also the very call that made a Working
+     * Session look unpromptable — `session.resume` is Operator-only, so a redundant attach
+     * is what a Viewer's Prompt used to die on (#62, ADR-0003). [attached] is the test, not
+     * the Session's status: a Working Session another client holds still has to be joined here.
+     *
+     * `omit_messages` keeps the join cheap: the Deck pages a Transcript through
+     * `session.history` and has no use for the whole of it here.
+     */
+    private suspend fun attach(sessionId: String): CanonicalSnapshot? {
+        if (!attached.add(sessionId)) return null
+        return try {
+            decode<CanonicalSnapshot>(call(GatewayMethod.SessionResume, resumeParams(sessionId)))
+        } catch (failure: GatewayFailure) {
+            attached -= sessionId
+            throw failure
+        }
+    }
+
+    /**
+     * `session.resume`'s parameters. The join never reads the Transcript — the Deck pages it
+     * through `session.history` — so `omit_messages` always saves the whole-lineage read.
+     */
+    private fun resumeParams(sessionId: String): JsonObject =
         buildJsonObject {
             put("session_id", JsonPrimitive(sessionId))
-            if (omitMessages) put("omit_messages", JsonPrimitive(true))
+            put("omit_messages", JsonPrimitive(true))
         }
 
     private inline fun <reified T> decode(result: JsonElement): T = json.decodeFromString(result.toString())

@@ -35,6 +35,8 @@ internal class FakeHermes(
     private val refuseProjects: Boolean = false,
     /** Refuse `session.history` with this reason, the way Bifrost does when the link is gone. */
     private val historyRefusal: String? = null,
+    /** Answer every `session.resume` with this refusal, the way Bifrost denies a Viewer. */
+    private val resumeRefusal: String? = null,
 ) : WebSocketListener() {
     private val cast =
         listOf(
@@ -55,6 +57,12 @@ internal class FakeHermes(
 
     /** The Sessions this Device has attached to with `session.resume`. */
     private val attached = mutableSetOf<String>()
+
+    /** How many `session.resume` calls named each Session; an attach is a join, not a poll. */
+    private val resumeCalls = ConcurrentHashMap<String, Int>()
+
+    /** How many times `session.resume` has named this Session. */
+    fun resumes(sessionId: String): Int = resumeCalls[sessionId] ?: 0
 
     /** The last `prompt.submit` params, so a test can say what the wire carried. */
     @Volatile
@@ -168,9 +176,14 @@ internal class FakeHermes(
             "session.history" to { session, _ -> historyOf(session) },
             "session.resume" to
                 { session, _ ->
-                    talkingTo(session) { row ->
-                        attached += row.id
-                        resumed(row)
+                    session?.let { resumeCalls.merge(it.id, 1, Int::plus) }
+                    if (resumeRefusal != null) {
+                        Refused(resumeRefusal)
+                    } else {
+                        talkingTo(session) { row ->
+                            attached += row.id
+                            resumed(row)
+                        }
                     }
                 },
             "prompt.submit" to { session, params -> submitted(session, params) },
