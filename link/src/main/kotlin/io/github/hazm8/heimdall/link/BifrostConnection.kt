@@ -1,9 +1,12 @@
 package io.github.hazm8.heimdall.link
 
+import io.github.hazm8.heimdall.core.PendingApproval
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
-import io.github.hazm8.heimdall.link.protocol.ApprovalRespondResult
+import io.github.hazm8.heimdall.link.protocol.CanonicalPendingPrompt
+import io.github.hazm8.heimdall.link.protocol.CanonicalSnapshot
 import io.github.hazm8.heimdall.link.protocol.ProjectsTreeResult
+import io.github.hazm8.heimdall.link.protocol.PromptResponseResult
 import io.github.hazm8.heimdall.link.protocol.PromptSubmitResult
 import io.github.hazm8.heimdall.link.protocol.SessionActiveListResult
 import io.github.hazm8.heimdall.link.protocol.SessionHistoryResult
@@ -23,7 +26,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import okhttp3.OkHttpClient
@@ -61,14 +63,15 @@ internal class GatewayFailure(
  * over all of them for as long as it lives, so the Dashboard sees the effect of a resume,
  * an interrupt or an Approval as soon as the call returns.
  *
- * An Approval is the one thing Hermes does not put in either listing. It announces one
- * once, with a server→client JSON-RPC request named `approval`, and only to the clients
- * already attached to that Session — the resume snapshot it returns does not replay it.
- * So this connection joins every live Session as soon as it is listed ([joinLive]) and
- * answers through `approval.respond`, which resolves the same queue entry by `request_id`.
- * Hermes also withholds that request from a client that never advertised it answers such
- * requests, and treats one that attaches without advertising as unable to answer at all,
- * so [advertise] runs before any other call.
+ * An Approval is the one thing Hermes does not put in either listing. The session
+ * authority announces it with an `approval.request` *event*, carries a prompt already
+ * waiting in the `session.resume` snapshot's `prompts`, and ends it with
+ * `approval.settled`. It names the prompt by `prompt_id` *within* an
+ * `execution_generation`, and `approval.respond` answers exactly that pair — a stale
+ * generation is refused. So this connection joins every live Session as soon as it is
+ * listed ([joinLive]), which is also how the snapshot's pending prompt reaches the Deck.
+ * Hermes withholds server→client requests from a client that never advertised it answers
+ * them, so [advertise] still runs before any other call.
  *
  * The socket is replaceable. OkHttp's `onFailure` and `onClosed`, a `send()` that returns
  * false, an unanswered 30 s ping and a call that never comes back all mean the socket is
@@ -128,10 +131,7 @@ class BifrostConnection private constructor(
     private val listeners = CopyOnWriteArrayList<(Session) -> Unit>()
 
     /** The Approval Hermes is waiting on each Session for, by Session id. */
-    private val approvals = ConcurrentHashMap<String, String>()
-
-    /** Open `approval` requests by their `srq-…` wire id, so a cancel finds what it ends. */
-    private val approvalRequests = ConcurrentHashMap<String, String>()
+    private val approvals = ConcurrentHashMap<String, PendingApproval>()
 
     /** False until this Device has said it answers server→client requests. See [advertise]. */
     private val advertised = AtomicBoolean(false)
@@ -212,28 +212,35 @@ class BifrostConnection private constructor(
     override suspend fun resumeSession(sessionId: String): Session =
         withContext(Dispatchers.IO) {
             attached += sessionId
-            try {
-                call(GatewayMethod.SessionResume, resumeParams(sessionId))
-            } catch (failure: GatewayFailure) {
-                attached -= sessionId
-                // Hermes's own reason, not a guess: saying "unknown" for, say, a Session
-                // already live would invent a cause (see GLOSSARY.md:Refusal).
-                throw IllegalArgumentException(failure.message, failure)
-            }
-            // The snapshot is not read: the canonical one omits fields the pinned model
-            // requires, and attaching is the whole effect anyway.
+            val snapshot =
+                try {
+                    decode<CanonicalSnapshot>(call(GatewayMethod.SessionResume, resumeParams(sessionId)))
+                } catch (failure: GatewayFailure) {
+                    attached -= sessionId
+                    // Hermes's own reason, not a guess: saying "unknown" for, say, a Session
+                    // already live would invent a cause (see GLOSSARY.md:Refusal).
+                    throw IllegalArgumentException(failure.message, failure)
+                }
+            val approval = snapshot.pendingApproval()
+            // The snapshot is authoritative for what is waiting: remember it here as
+            // [joinLive] does, or the next listing would rebuild the row without it. One
+            // that settled while this Device was away must be forgotten, not shown stale.
+            if (approval != null) approvals[sessionId] = approval else forgetApproval(sessionId)
+            // A prompt already waiting makes the Session Waiting, not Working: the turn is
+            // parked on the user and the Deck must offer the answer.
+            val status = if (approval != null) SessionStatus.Waiting else SessionStatus.Working
             val known = sessions[sessionId]
             record(
                 Session(
                     id = sessionId,
                     title = known?.title ?: sessionId,
-                    status = SessionStatus.Working,
+                    status = status,
                     preview = known?.preview,
                     lastActiveAt = known?.lastActiveAt,
-                    approvalId = approvals[sessionId],
+                    pendingApproval = approval,
                     project = known?.project,
                     profile = known?.profile ?: "default",
-                    demandsAttention = SessionStatus.Working.demandsAttention,
+                    demandsAttention = status.demandsAttention,
                 ),
             )
         }
@@ -295,25 +302,33 @@ class BifrostConnection private constructor(
 
     override suspend fun answerApproval(
         sessionId: String,
-        approvalId: String,
+        approval: PendingApproval,
         approve: Boolean,
     ): ApprovalResult =
         withContext(Dispatchers.IO) {
             val params =
                 buildJsonObject {
                     put("session_id", JsonPrimitive(sessionId))
-                    put("request_id", JsonPrimitive(approvalId))
-                    put("choice", JsonPrimitive(if (approve) "approve" else "deny"))
+                    // Exactly the authority's key set: `execution_generation` and
+                    // `prompt_id` name the prompt; `choice` is one it offered.
+                    put("execution_generation", JsonPrimitive(approval.executionGeneration))
+                    put("prompt_id", JsonPrimitive(approval.promptId))
+                    put("choice", JsonPrimitive(if (approve) APPROVE_ONCE else DENY))
                 }
             try {
-                val result = decode<ApprovalRespondResult>(call(GatewayMethod.ApprovalRespond, params))
-                if (result.resolved == 0L) {
-                    return@withContext ApprovalResult(success = false, error = "No pending Approval: $approvalId")
+                val result = decode<PromptResponseResult>(call(GatewayMethod.ApprovalRespond, params))
+                if (result.status != RESOLVED) {
+                    // `already_resolved`: the authority had nothing pending under that
+                    // generation, so the Deck's answer changed nothing.
+                    return@withContext ApprovalResult(
+                        success = false,
+                        error = "No pending Approval: ${approval.promptId}",
+                    )
                 }
                 val decided = if (approve) SessionStatus.Working else SessionStatus.Idle
                 forgetApproval(sessionId)
-                sessions[sessionId]?.let { record(it.withStatus(decided).copy(approvalId = null)) }
-                ApprovalResult(success = true, approvalId = approvalId)
+                sessions[sessionId]?.let { record(it.withStatus(decided).copy(pendingApproval = null)) }
+                ApprovalResult(success = true, approvalId = approval.promptId)
             } catch (failure: GatewayFailure) {
                 ApprovalResult(success = false, error = failure.message)
             }
@@ -336,10 +351,11 @@ class BifrostConnection private constructor(
     /**
      * Say once, before any other call, that this Device answers server→client requests.
      *
-     * This is what makes Hermes send the `approval` request at all. A client that never
-     * says it is one Hermes considers unable to answer, so a raised Approval is withdrawn
-     * instead of shown — and a failure here must therefore stop the caller, not be
-     * swallowed, or the Device would attach and silently cancel other clients' Approvals.
+     * Hermes withholds those requests (clarify, sudo, secret) from a client that never
+     * advertised it answers them, so a failure here must stop the caller rather than be
+     * swallowed. An Approval is not one of those requests: the session authority announces
+     * it as an `approval.request` event (see the class doc), so advertising does not raise
+     * one and an Approval is never withdrawn for want of it.
      */
     private suspend fun advertise() {
         if (!advertised.compareAndSet(false, true)) return
@@ -500,7 +516,6 @@ class BifrostConnection private constructor(
         attached.clear()
         statuses.clear()
         approvals.clear()
-        approvalRequests.clear()
         everConnected = true
         _connection.value = ConnectionState.Connected
         cycle.complete(fresh)
@@ -674,19 +689,18 @@ class BifrostConnection private constructor(
         }
 
     /**
-     * JSON-RPC is peer to peer, so one socket carries three kinds of frame: this Device's
-     * own replies, Hermes's events (`method: "event"`, no id), and Hermes's requests
-     * (an `srq-…` id and a `method`) — an `approval` is one of those.
+     * JSON-RPC is peer to peer, so one socket carries this Device's own replies and
+     * Hermes's pushes. A reply has an id this Device minted; an event has `method: "event"`
+     * and no id. A server→client *request* (`srq-…` id) is the legacy TUI lane asking —
+     * the authority announces an Approval as an event instead, so nothing here answers one.
      */
     private fun onFrame(text: String) {
         val frame = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
-        val method = (frame["method"] as? JsonPrimitive)?.contentOrNull
-        val id = frame["id"] as? JsonPrimitive
-        when {
-            method != null && id != null -> onServerRequest(id.content, method, frame["params"] as? JsonObject)
-            method != null -> onEvent(frame["params"] as? JsonObject)
-            else -> reply(id, frame)
+        if ((frame["method"] as? JsonPrimitive) == null) {
+            reply(frame["id"] as? JsonPrimitive, frame)
+            return
         }
+        onEvent(frame["params"] as? JsonObject)
     }
 
     /** Complete the call waiting on this frame's id. A reply nobody waits for is not ours. */
@@ -717,63 +731,70 @@ class BifrostConnection private constructor(
         (this?.get(key) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.takeIf { it.isNotBlank() }
 
     /**
-     * Hermes asks the user something and waits for an answer. The Deck answers an Approval
-     * with `approval.respond`, which resolves the same queue entry by `request_id`, so this
-     * only has to surface the Session and the id it is blocked on.
+     * Hermes's events. The session authority announces an Approval with `approval.request`
+     * (the payload is the prompt) and ends it with `approval.settled` (which names only the
+     * prompt); every other event changes nothing this Device shows.
      */
-    private fun onServerRequest(
-        requestId: String,
-        method: String,
-        params: JsonObject?,
-    ) {
-        val (sessionId, approvalId) = approvalOf(method, params) ?: return
-        approvals[sessionId] = approvalId
-        approvalRequests[requestId] = sessionId
-        sessions[sessionId]?.let { record(it.withStatus(SessionStatus.Waiting).copy(approvalId = approvalId)) }
-    }
-
-    /** The `(Session, Approval)` an `approval` request names; null when this is not one. */
-    private fun approvalOf(
-        method: String,
-        params: JsonObject?,
-    ): Pair<String, String>? =
-        params
-            ?.takeIf { method == APPROVAL_REQUEST }
-            ?.let { fields ->
-                val sessionId = (fields["session_id"] as? JsonPrimitive)?.contentOrNull
-                val approvalId = (fields["request_id"] as? JsonPrimitive)?.contentOrNull
-                if (sessionId != null && approvalId != null) sessionId to approvalId else null
-            }
-
-    /** Hermes's events. Only a cancelled Approval changes anything this Device shows. */
     private fun onEvent(params: JsonObject?) {
-        val sessionId =
-            params
-                ?.takeIf { (it["type"] as? JsonPrimitive)?.contentOrNull == CANCEL_EVENT }
-                ?.let { it["payload"] as? JsonObject }
-                ?.let { (it["id"] as? JsonPrimitive)?.contentOrNull }
-                ?.let(approvalRequests::remove)
-                ?: return
-        forgetApproval(sessionId)
-        sessions[sessionId]?.let { record(it.copy(approvalId = null)) }
-        // The Approval ended on some other surface, so the status this connection decided is
-        // stale: let the next listing speak for the Session rather than keeping it Waiting.
-        statuses.remove(sessionId)
+        val type = params.text("type")
+        val sessionId = params.text("session_id")
+        val payload = params?.get("payload") as? JsonObject
+        if (type == null || sessionId == null || payload == null) return
+        if (type == APPROVAL_REQUEST) {
+            onApprovalRequested(sessionId, payload)
+        } else if (type == APPROVAL_SETTLED) {
+            onApprovalSettled(sessionId, payload.text("prompt_id"))
+        }
     }
 
-    /** Drop this Session's remembered Approval and the open request that carried it. */
+    /** A prompt is waiting: surface it as the Session's Waiting status and its answer id. */
+    private fun onApprovalRequested(
+        sessionId: String,
+        payload: JsonObject,
+    ) {
+        // A payload this Device cannot read is dropped rather than crashing the socket
+        // thread: an Approval it cannot name is one it could not have answered anyway.
+        val prompt =
+            runCatching { json.decodeFromString<CanonicalPendingPrompt>(payload.toString()) }.getOrNull()
+                ?: return
+        // A clarify prompt shares the channel but is not an Approval; v0.1 shows approvals.
+        if (prompt.kind != APPROVAL_KIND) return
+        val approval = PendingApproval(prompt.promptId, prompt.executionGeneration)
+        approvals[sessionId] = approval
+        sessions[sessionId]?.let { record(it.withStatus(SessionStatus.Waiting).copy(pendingApproval = approval)) }
+    }
+
+    /**
+     * A prompt stopped waiting, whoever ended it. Only the prompt this Session is holding
+     * is cleared: a later prompt's settle must not hide the one still on screen.
+     */
+    private fun onApprovalSettled(
+        sessionId: String,
+        promptId: String?,
+    ) {
+        if (promptId == null || approvals[sessionId]?.promptId != promptId) return
+        forgetApproval(sessionId)
+        // The Approval ended on some surface, so the status this connection decided is
+        // stale and the Session's turn carries on: let the next listing correct it.
+        statuses.remove(sessionId)
+        sessions[sessionId]?.let { record(it.withStatus(SessionStatus.Working).copy(pendingApproval = null)) }
+    }
+
+    /** Drop this Session's remembered Approval. */
     private fun forgetApproval(sessionId: String) {
         approvals.remove(sessionId)
-        approvalRequests.entries.removeAll { it.value == sessionId }
     }
+
+    /** The Approval a resume snapshot names as already waiting, if any. */
+    private fun CanonicalSnapshot.pendingApproval(): PendingApproval? =
+        prompts.firstOrNull { it.kind == APPROVAL_KIND }?.let { PendingApproval(it.promptId, it.executionGeneration) }
 
     /**
      * Join this socket to every live Session, so Hermes can announce an Approval on it.
      *
-     * An Approval is announced once and only to the clients attached to that Session; the
-     * snapshot `session.resume` returns does not replay a request already open. So being
-     * attached *before* the Approval is raised is the only reliable delivery, which means
-     * joining as soon as a Session is listed rather than waiting for something to go wrong.
+     * The authority pushes an Approval as an event, so being attached when it is raised is
+     * what delivers it; the snapshot also names any prompt already waiting, which is how a
+     * Session opened mid-approval shows its answer.
      *
      * `omit_messages` keeps the join cheap: the Deck pages a Transcript through
      * `session.history` and has no use for the whole of it here.
@@ -782,9 +803,11 @@ class BifrostConnection private constructor(
         for (sessionId in sessionIds) {
             if (!attached.add(sessionId)) continue
             try {
-                // No decode: joining is the whole point, and the canonical snapshot omits
-                // fields the pinned `session.resume` model requires.
-                call(GatewayMethod.SessionResume, resumeParams(sessionId, omitMessages = true))
+                val snapshot =
+                    decode<CanonicalSnapshot>(
+                        call(GatewayMethod.SessionResume, resumeParams(sessionId, omitMessages = true)),
+                    )
+                snapshot.pendingApproval()?.let { approvals[sessionId] = it }
             } catch (_: GatewayFailure) {
                 // A Session that vanished mid-listing joins on the next one.
                 attached.remove(sessionId)
@@ -923,11 +946,21 @@ class BifrostConnection private constructor(
         /** What a first dial that never came up says when the failure carried no message. */
         const val NOT_CONNECTED_REASON = "Bifrost did not answer"
 
-        /** Hermes's name for "answer this dangerous command"; see [onServerRequest]. */
-        const val APPROVAL_REQUEST = "approval"
+        /** The authority's event when an Approval is waiting; its payload is the prompt. */
+        const val APPROVAL_REQUEST = "approval.request"
 
-        /** Hermes's event when an Approval stops waiting, whoever ended it. */
-        const val CANCEL_EVENT = "request.cancel"
+        /** The authority's event when an Approval stops waiting, whoever ended it. */
+        const val APPROVAL_SETTLED = "approval.settled"
+
+        /** Only an Approval is shown on the Deck; a clarify prompt shares the channel. */
+        const val APPROVAL_KIND = "approval"
+
+        /** v0.1 answers approve-once or deny; these are the authority's words for them. */
+        const val APPROVE_ONCE = "once"
+        const val DENY = "deny"
+
+        /** `PromptResponseResult.status` when the prompt this Device named was still open. */
+        const val RESOLVED = "resolved"
 
         /** How long one `projects.tree` answer stands; see [projectOfSession]. */
         const val PROJECTS_TTL_MS = 30_000L

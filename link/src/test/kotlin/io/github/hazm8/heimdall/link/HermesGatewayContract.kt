@@ -1,6 +1,7 @@
 package io.github.hazm8.heimdall.link
 
 import io.github.hazm8.heimdall.core.AgentMessage
+import io.github.hazm8.heimdall.core.PendingApproval
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
 import kotlinx.coroutines.test.runTest
@@ -101,7 +102,12 @@ abstract class HermesGatewayContract {
     @Test
     fun `answering an Approval on an unknown Session fails without throwing`() =
         runTest {
-            val result = gateway().answerApproval("no-such-session", "approval-0", approve = true)
+            val result =
+                gateway().answerApproval(
+                    "no-such-session",
+                    PendingApproval("approval-0", executionGeneration = 1),
+                    approve = true,
+                )
 
             assertFalse(result.success)
             assertNotNull(result.error, "a failed ApprovalResult must say why")
