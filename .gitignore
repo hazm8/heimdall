@@ -26,3 +26,6 @@ secrets.properties
 
 # Local agent scratch
 .scratch/
+
+# Kanban agent worktrees checked out inside the repo
+.worktrees/
