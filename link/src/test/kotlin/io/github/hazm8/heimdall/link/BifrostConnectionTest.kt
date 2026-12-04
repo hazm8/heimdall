@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -90,6 +91,40 @@ class BifrostConnectionTest : HermesGatewayContract() {
             val result = gateway().sendPrompt("s-1", "hello")
 
             assertTrue(result.success, "the gateway refused the submit: ${result.error}")
+        }
+
+    /**
+     * A Session the listing already joined needs no second resume to be prompted.
+     *
+     * `session.resume` is Operator-only (ADR-0003), so a redundant attach is at best a wasted
+     * round trip and at worst the refusal that made a Working Session look unpromptable (#62).
+     * The submit must stand on the join the listing already made.
+     */
+    @Test
+    fun `a Prompt to a Session this connection already joined sends no second resume`() =
+        runTest {
+            val gateway = gateway()
+            gateway.listStoredSessions()
+            assertEquals(1, hermes.resumes("s-3"), "listing must join each live Session once")
+
+            val result = gateway.sendPrompt("s-3", "carry on")
+
+            assertTrue(result.success, "a Working Session must accept a Prompt: ${result.error}")
+            assertEquals(1, hermes.resumes("s-3"), "an already-joined Session needs no resume to be prompted")
+        }
+
+    /** A refused attach is the Prompt's own error, in Bifrost's words, and nothing is submitted. */
+    @Test
+    fun `a refused attach names its reason and sends no Prompt`() =
+        runTest {
+            server.shutdown()
+            server = serve(FakeHermes(resumeRefusal = "forbidden"))
+
+            val result = BifrostConnection(server.url("/").toString(), DEVICE_TOKEN).sendPrompt("s-3", "hello")
+
+            assertFalse(result.success)
+            assertEquals("forbidden", result.error)
+            assertNull(hermes.lastSubmit, "a Prompt must not reach Hermes from a connection that never attached")
         }
 
     @Test

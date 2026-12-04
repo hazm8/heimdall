@@ -85,6 +85,18 @@ abstract class HermesGatewayContract {
         }
 
     @Test
+    fun `sending a Prompt to a Working Session reaches the submit`() =
+        runTest {
+            val gateway = gateway()
+            val working = gateway.listStoredSessions().first { it.status == SessionStatus.Working }
+
+            val result = gateway.sendPrompt(working.id, "carry on")
+
+            assertTrue(result.success, "a Working Session must accept a Prompt: ${result.error}")
+            assertNotNull(result.messageId)
+        }
+
+    @Test
     fun `sending a Prompt to an unknown Session fails without throwing`() =
         runTest {
             val result = gateway().sendPrompt("no-such-session", "hello")
