@@ -58,9 +58,50 @@ is not.
 At logon the task starts before Tailscale has claimed `100.122.88.89`, and the bind
 fails with *"the requested address is not valid in its context"*. That is readiness,
 not fault, so Bifrost waits for the address rather than exiting: it retries the bind
-once a second for up to a minute, says so once in the log, and serves as soon as the
-address arrives. Any other bind failure (a port already in use, a bad address) is
-reported at once — the task's restart-on-failure covers those.
+once a second for as long as it takes, says so in the log every half minute with the
+attempt count, and serves as soon as the address arrives. Any other bind failure (a
+port already in use, a bad address) is reported at once, in the log and in
+`status.json`.
+
+The wait has **no deadline**, on purpose. Widening a timeout only moves the cliff: on
+2026-12-03 a cold boot outran the five minutes, and the daemon then closed the port,
+wrote one line nobody reads and told nobody at all — the Thor was locked out for two
+hours. Nothing is gained by giving up: the task has no execution time limit
+(`ExecutionTimeLimit PT0S` below), so the scheduler cannot cut the wait short, and the
+daemon costs nothing while it waits.
+
+## Status: is the Thor's way in open?
+
+The daemon records what it is doing in `status.json` in the data directory (next to
+`devices.json`), and replaces the file atomically on every write. That answer outlives
+the process: a Bifrost that is waiting, has stopped, or gave up leaves a reason on
+disk instead of a closed port and a log nobody reads.
+
+```bash
+./bifrost.exe status          # what Bifrost is doing, and what to run if it is not serving
+./bifrost.exe status -json    # the same record, for a machine
+```
+
+`bifrost status` prints one headline, the facts behind it (`since`, `attempts`, the
+last bind error, the deadline) and, when the way in is closed, the command that opens
+it again. It exits `0` only when the address is being served right now, so a scheduled
+check is one line:
+
+```powershell
+bifrost.exe status; if ($LASTEXITCODE) { schtasks /run /tn Bifrost }
+```
+
+| Record | Meaning | What `bifrost status` says |
+|---|---|---|
+| `waiting` | the address is not on this machine yet; retrying every second | how long, how many attempts, the last bind error, and that there is no deadline |
+| `listening` | serving the Thor | confirms the address answers |
+| `exited` | stopped, with the reason | the reason, then `To start it: schtasks /run /tn Bifrost` |
+| `stopped` | stopped on request (Ctrl-C in a console build) | says so, and how to start it |
+| no file | never run here, or the wrong data directory | says so, and names the directory it looked in |
+
+A killed daemon cannot write its own obituary, so `status` does not trust the file on
+its own: it also dials the address. A record that says `listening` while nothing
+answers is reported as *"it stopped without saying why"*, never as healthy.
 
 ## Pair a Thor
 
