@@ -119,13 +119,18 @@ class BifrostConnectionTest : HermesGatewayContract() {
     fun `a refused attach names its reason and sends no Prompt`() =
         runTest {
             server.shutdown()
-            server = serve(FakeHermes(resumeRefusal = "forbidden"))
+            hermes = FakeHermes(resumeRefusal = "forbidden")
+            server = serve(hermes)
 
             val result = BifrostConnection(server.url("/").toString(), DEVICE_TOKEN).sendPrompt("s-3", "hello")
 
             assertFalse(result.success)
             assertEquals("forbidden", result.error)
-            assertNull(hermes.lastSubmit, "a Prompt must not reach Hermes from a connection that never attached")
+            assertEquals(
+                0,
+                hermes.submits("s-3"),
+                "a Prompt must not reach Hermes from a connection that never attached",
+            )
         }
 
     @Test
