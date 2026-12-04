@@ -35,7 +35,7 @@ class BifrostLiveTest {
             assertTrue(sessions.all { it.id.isNotEmpty() && it.title.isNotEmpty() })
 
             // Focus Mode's one call: a Transcript has to come back through the allowlist too.
-            val transcripts = sessions.take(5).map { gateway.getTranscript(it.id) }
+            val transcripts = sessions.take(5).map { gateway.getTranscript(it.id).rows() }
             assertTrue(transcripts.any { it.isNotEmpty() }, "no Session returned a Transcript")
         }
 

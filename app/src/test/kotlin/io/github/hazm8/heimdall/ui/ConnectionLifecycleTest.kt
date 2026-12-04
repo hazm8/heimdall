@@ -1,12 +1,12 @@
 package io.github.hazm8.heimdall.ui
 
-import io.github.hazm8.heimdall.core.AgentMessage
 import io.github.hazm8.heimdall.core.Screen
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
 import io.github.hazm8.heimdall.link.ConnectionState
 import io.github.hazm8.heimdall.link.FakeGateway
 import io.github.hazm8.heimdall.link.HermesGateway
+import io.github.hazm8.heimdall.link.TranscriptResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -192,7 +192,7 @@ class ConnectionLifecycleTest {
 
         override suspend fun listStoredSessions(): List<Session> = rows ?: fake.listStoredSessions()
 
-        override suspend fun getTranscript(sessionId: String): List<AgentMessage> {
+        override suspend fun getTranscript(sessionId: String): TranscriptResult {
             transcriptsRead++
             return fake.getTranscript(sessionId)
         }

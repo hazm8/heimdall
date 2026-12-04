@@ -69,7 +69,10 @@ class FakeGateway(
         return update(session.withStatus(SessionStatus.Working))
     }
 
-    override suspend fun getTranscript(sessionId: String): List<AgentMessage> = transcripts[sessionId].orEmpty()
+    override suspend fun getTranscript(sessionId: String): TranscriptResult =
+        transcripts[sessionId]
+            ?.let { TranscriptResult.Read(it) }
+            ?: TranscriptResult.Failed("Unknown Session: $sessionId")
 
     override suspend fun sendPrompt(
         sessionId: String,

@@ -78,6 +78,7 @@ _Avoid_: error (when a refusal is meant), failure
 
 **Transcript**:
 The ordered history of a Session: Prompts, agent messages, reasoning, tool activity and output.
+A Transcript that could not be read is a failed read, never an empty one: the two must not be confused.
 _Avoid_: log, history, terminal output
 
 ## Interface

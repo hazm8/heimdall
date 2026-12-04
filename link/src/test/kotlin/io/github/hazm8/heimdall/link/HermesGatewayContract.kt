@@ -1,5 +1,6 @@
 package io.github.hazm8.heimdall.link
 
+import io.github.hazm8.heimdall.core.AgentMessage
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
 import kotlinx.coroutines.test.runTest
@@ -7,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 
@@ -67,9 +69,12 @@ abstract class HermesGatewayContract {
         }
 
     @Test
-    fun `transcript of an unknown Session is empty`() =
+    fun `transcript of an unknown Session is a failed read, not an empty one`() =
         runTest {
-            assertTrue(gateway().getTranscript("no-such-session").isEmpty())
+            val result = gateway().getTranscript("no-such-session")
+
+            assertTrue(result is TranscriptResult.Failed, "expected a failed read, got $result")
+            assertFalse((result as TranscriptResult.Failed).reason.isBlank(), "a failed read must say why")
         }
 
     @Test
@@ -134,3 +139,15 @@ abstract class HermesGatewayContract {
             assertTrue(seen.none { it.id == ids[1] }, "no changes may arrive after unsubscribing")
         }
 }
+
+/**
+ * The rows of a successful Transcript read.
+ *
+ * A failed read is a test failure of its own, not an empty list: that confusion is
+ * exactly what issue #58 is about.
+ */
+internal fun TranscriptResult.rows(): List<AgentMessage> =
+    when (this) {
+        is TranscriptResult.Read -> messages
+        is TranscriptResult.Failed -> fail("expected a Transcript read, but it failed: $reason")
+    }

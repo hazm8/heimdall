@@ -12,6 +12,7 @@ import io.github.hazm8.heimdall.core.SessionStatus
 import io.github.hazm8.heimdall.core.dashboardOrder
 import io.github.hazm8.heimdall.link.ConnectionState
 import io.github.hazm8.heimdall.link.HermesGateway
+import io.github.hazm8.heimdall.link.TranscriptResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -42,6 +43,16 @@ class HeimdallAppState(
     var sessions by mutableStateOf<List<Session>>(emptyList())
         private set
     var transcripts by mutableStateOf<Map<String, List<AgentMessage>>>(emptyMap())
+        private set
+
+    /**
+     * Why the last Transcript read failed, per Session, until a later read succeeds.
+     *
+     * A failed read is not an empty Transcript: the rows keep whatever they had, and
+     * Focus Mode shows this reason rather than claiming the Session has nothing to say
+     * (issue #58).
+     */
+    var transcriptFailures by mutableStateOf<Map<String, String>>(emptyMap())
         private set
 
     /** The one Session the Action Deck acts on. See GLOSSARY.md:Selection. */
@@ -371,13 +382,23 @@ class HeimdallAppState(
     private fun loadTranscript(sessionId: String) {
         scope.launch {
             // The round trip we can't hide: logged so the Focus Mode open cost is greppable
-            // on the Thor — the tag finds it, the row count says whether size is the cost.
+            // on the Thor — the tag finds it, the line says whether rows or a failure came back.
             val startedAt = SystemClock.elapsedRealtime()
-            val messages = gateway.getTranscript(sessionId)
+            val result = gateway.getTranscript(sessionId)
             val elapsedMs = SystemClock.elapsedRealtime() - startedAt
             // The id is hashed, never the Session name: no content in logs (ADR-0003).
-            Log.i(TIMING_TAG, "session.history ${messages.size} rows in $elapsedMs ms")
-            transcripts = transcripts + (sessionId to messages)
+            val timing = transcriptTimingLine(result, elapsedMs)
+            if (result is TranscriptResult.Failed) Log.w(TIMING_TAG, timing) else Log.i(TIMING_TAG, timing)
+            when (result) {
+                is TranscriptResult.Read -> {
+                    transcripts = transcripts + (sessionId to result.messages)
+                    if (transcriptFailures.containsKey(sessionId)) transcriptFailures -= sessionId
+                }
+                is TranscriptResult.Failed -> {
+                    // Keep any last good rows: stale is honest, an empty Session is not.
+                    transcriptFailures = transcriptFailures + (sessionId to result.reason)
+                }
+            }
         }
     }
 
@@ -442,3 +463,19 @@ internal const val REFRESH_INTERVAL_MS = 2_000L
 
 /** Grep this tag on the Thor for the session.history timing lines. */
 private const val TIMING_TAG = "Heimdall.FocusTiming"
+
+/**
+ * The FocusTiming line for one read.
+ *
+ * A failed read says so and carries the PC's reason; a successful one says how many
+ * rows came back. So `0 rows` always means the Session really has no messages, and a
+ * failure is greppable as a failure (issue #58).
+ */
+internal fun transcriptTimingLine(
+    result: TranscriptResult,
+    elapsedMs: Long,
+): String =
+    when (result) {
+        is TranscriptResult.Read -> "session.history ${result.messages.size} rows in $elapsedMs ms"
+        is TranscriptResult.Failed -> "session.history failed in $elapsedMs ms: ${result.reason}"
+    }

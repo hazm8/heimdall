@@ -48,8 +48,15 @@ interface HermesGateway {
      */
     suspend fun resumeSession(sessionId: String): Session
 
-    /** The Session's Transcript, oldest entry first. Empty when it has none. */
-    suspend fun getTranscript(sessionId: String): List<AgentMessage>
+    /**
+     * Read the Session's Transcript, oldest entry first.
+     *
+     * An empty [TranscriptResult.Read] is a fact about the Session: it really has no
+     * rows. A read that did not happen is [TranscriptResult.Failed], carrying the PC's
+     * own reason — the two must never be confused, or a dead link looks like an empty
+     * Session (issue #58).
+     */
+    suspend fun getTranscript(sessionId: String): TranscriptResult
 
     /** Send a Prompt to a Session. */
     suspend fun sendPrompt(
@@ -73,6 +80,23 @@ interface HermesGateway {
      * @return a function that stops the subscription. Calling it twice is harmless.
      */
     suspend fun subscribeToChanges(onChange: (Session) -> Unit): () -> Unit
+}
+
+/** The outcome of [HermesGateway.getTranscript]. */
+sealed interface TranscriptResult {
+    /** The rows read, oldest first. Empty means the Session really has none. */
+    data class Read(
+        val messages: List<AgentMessage>,
+    ) : TranscriptResult
+
+    /**
+     * The read did not happen.
+     *
+     * @property reason the PC's own words, verbatim: never a paraphrase.
+     */
+    data class Failed(
+        val reason: String,
+    ) : TranscriptResult
 }
 
 /** The outcome of [HermesGateway.sendPrompt]. */

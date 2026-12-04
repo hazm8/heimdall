@@ -29,11 +29,11 @@ class FakeGatewayTest : HermesGatewayContract() {
         runTest {
             val gateway = gateway()
             val target = gateway.listStoredSessions().first()
-            val before = gateway.getTranscript(target.id).size
+            val before = gateway.getTranscript(target.id).rows().size
 
             gateway.sendPrompt(target.id, "carry on with Heimdall")
 
-            val transcript = gateway.getTranscript(target.id)
+            val transcript = gateway.getTranscript(target.id).rows()
             assertEquals(before + 1, transcript.size)
             assertEquals("carry on with Heimdall", transcript.last().content)
         }
