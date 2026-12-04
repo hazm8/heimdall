@@ -152,6 +152,13 @@ private fun ContextLine(
             style = HeimdallTokens.Label,
             color = HeimdallTokens.statusColor(session.status),
         )
+        if (!state.connected) {
+            Text(
+                text = state.linkProblem ?: "Not connected",
+                style = HeimdallTokens.Label,
+                color = HeimdallTokens.Gold,
+            )
+        }
     }
 }
 
@@ -162,46 +169,75 @@ private fun ContextLine(
 private fun deckSlots(
     state: HeimdallAppState,
     session: Session,
-): List<DeckAction> =
-    listOf(
-        if (session.isWaitingOnApproval()) {
-            DeckAction(
-                "Allow",
-                "Approval",
-                enabled = true,
-                role = DeckAction.Role.Approve,
-            ) { state.answerApproval(approve = true) }
-        } else {
-            DeckAction(
-                "Prompt",
-                "type a Prompt",
-                enabled = true,
-                role = DeckAction.Role.Neutral,
-            ) { state.compose(true) }
-        },
-        if (session.isWaitingOnApproval()) {
-            DeckAction(
-                "Deny",
-                "Approval",
-                enabled = true,
-                role = DeckAction.Role.Deny,
-            ) { state.answerApproval(approve = false) }
-        } else {
-            DeckAction("Interrupt", "stop work", enabled = session.canInterrupt(), role = DeckAction.Role.Neutral) {
-                state.interrupt()
-            }
-        },
-        if (state.screen == Screen.Focus) {
-            DeckAction("Back", "to Dashboard", enabled = true, role = DeckAction.Role.Neutral) { state.back() }
-        } else {
-            DeckAction("Focus", "open Transcript", enabled = true, role = DeckAction.Role.Neutral) { state.openFocus() }
-        },
+): List<DeckAction> {
+    // The cards that need the PC grey out while the link is down; the local ones
+    // (Focus, Back, Next Attention) keep working. Nothing is queued (issue #37).
+    val linkUp = state.connected
+    return listOf(
+        answerSlot(state, session, linkUp),
+        secondSlot(state, session, linkUp),
+        viewSlot(state),
         DeckAction("Subagents", "nested view", enabled = false, role = DeckAction.Role.Placeholder) {},
         DeckAction("New Session", session.project.orEmpty(), enabled = false, role = DeckAction.Role.Placeholder) {},
         DeckAction("Next Attention", "jump", enabled = state.attentionCount > 0, role = DeckAction.Role.Neutral) {
             state.nextAttention()
         },
     )
+}
+
+/** Allow while an Approval waits, otherwise Prompt. Both need the link. */
+private fun answerSlot(
+    state: HeimdallAppState,
+    session: Session,
+    linkUp: Boolean,
+): DeckAction =
+    if (session.isWaitingOnApproval()) {
+        DeckAction(
+            "Allow",
+            "Approval",
+            enabled = linkUp,
+            role = DeckAction.Role.Approve,
+        ) { state.answerApproval(approve = true) }
+    } else {
+        DeckAction(
+            "Prompt",
+            "type a Prompt",
+            enabled = linkUp,
+            role = DeckAction.Role.Neutral,
+        ) { state.compose(true) }
+    }
+
+/** Deny while an Approval waits, otherwise Interrupt. Both need the link. */
+private fun secondSlot(
+    state: HeimdallAppState,
+    session: Session,
+    linkUp: Boolean,
+): DeckAction =
+    if (session.isWaitingOnApproval()) {
+        DeckAction(
+            "Deny",
+            "Approval",
+            enabled = linkUp,
+            role = DeckAction.Role.Deny,
+        ) { state.answerApproval(approve = false) }
+    } else {
+        DeckAction(
+            "Interrupt",
+            "stop work",
+            enabled = linkUp && session.canInterrupt(),
+            role = DeckAction.Role.Neutral,
+        ) {
+            state.interrupt()
+        }
+    }
+
+/** Focus Mode opens the Selection; Back returns to the Dashboard. Local, always live. */
+private fun viewSlot(state: HeimdallAppState): DeckAction =
+    if (state.screen == Screen.Focus) {
+        DeckAction("Back", "to Dashboard", enabled = true, role = DeckAction.Role.Neutral) { state.back() }
+    } else {
+        DeckAction("Focus", "open Transcript", enabled = true, role = DeckAction.Role.Neutral) { state.openFocus() }
+    }
 
 /** One deck row: exactly three cards, positions fixed. */
 @Composable

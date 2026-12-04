@@ -51,6 +51,9 @@ private const val SCROLL_EASE = 0.15f
 /** Below this speed, in pixels per frame, the eased scroll is treated as stopped. */
 private const val SCROLL_STOP = 0.2f
 
+/** How far the stale Dashboard or Focus Mode dims while the link is rebuilt. */
+private const val RECONNECTING_DIMMED = 0.45f
+
 /**
  * The top screen: Dashboard or Focus Mode, a full replacement for the Selection.
  * See GLOSSARY.md:Dashboard, GLOSSARY.md:Focus Mode.
@@ -63,12 +66,42 @@ fun TopScreen(
 ) {
     Column(modifier = modifier.fillMaxSize().background(HeimdallTokens.Ground)) {
         TopBar(state)
-        when {
-            state.connectionError != null -> NotConnected(state, onRepair, Modifier.fillMaxHeight())
-            !state.connected -> Connecting(Modifier.fillMaxHeight())
-            state.screen == Screen.Dashboard -> Dashboard(state, Modifier.fillMaxHeight())
-            else -> FocusMode(state, Modifier.fillMaxHeight())
+        when (state.topScreenMode) {
+            TopScreenMode.Connecting -> Connecting(Modifier.fillMaxHeight())
+            TopScreenMode.NotConnected -> NotConnected(state, onRepair, Modifier.fillMaxHeight())
+            TopScreenMode.Reconnecting -> {
+                ReconnectBanner(state.linkProblem.orEmpty())
+                // The user can still read what they were reading; it is stale, so it dims.
+                LiveScreen(state, Modifier.fillMaxHeight().alpha(RECONNECTING_DIMMED))
+            }
+            TopScreenMode.Live -> LiveScreen(state, Modifier.fillMaxHeight())
         }
+    }
+}
+
+/** The Dashboard or Focus Mode, whichever the user was reading. */
+@Composable
+private fun LiveScreen(
+    state: HeimdallAppState,
+    modifier: Modifier = Modifier,
+) {
+    when (state.screen) {
+        Screen.Dashboard -> Dashboard(state, modifier)
+        Screen.Focus -> FocusMode(state, modifier)
+    }
+}
+
+/** "Reconnecting… try N": gold, over the dimmed screen, never taking it. */
+@Composable
+private fun ReconnectBanner(text: String) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(HeimdallTokens.Card)
+                .padding(horizontal = HeimdallSpacing.Lg, vertical = HeimdallSpacing.Sm),
+    ) {
+        Text(text = text, style = HeimdallTokens.LabelStrong, color = HeimdallTokens.Gold)
     }
 }
 
@@ -86,7 +119,7 @@ private fun Connecting(modifier: Modifier = Modifier) {
 
 /**
  * The PC is off, Bifrost is down, or the token was revoked. No mock Sessions stand in
- * for the real ones: the user is told what happened and can re-pair.
+ * for the real ones: the user is told what happened and can try again or re-pair.
  */
 @Composable
 private fun NotConnected(
@@ -99,14 +132,14 @@ private fun NotConnected(
         verticalArrangement = Arrangement.spacedBy(HeimdallSpacing.Md),
     ) {
         Text("Not connected", style = HeimdallTokens.Title, color = HeimdallTokens.Error)
-        Text(state.connectionError.orEmpty(), style = HeimdallTokens.Body, color = HeimdallTokens.Mist)
+        Text(state.linkProblem.orEmpty(), style = HeimdallTokens.Body, color = HeimdallTokens.Mist)
         Text(
-            "Check Bifrost on the PC, then retry. If this device was revoked, pair again.",
+            "Check Bifrost on the PC, then try again. If this device was revoked, pair again.",
             style = HeimdallTokens.Label,
             color = HeimdallTokens.Dim,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(HeimdallSpacing.Md)) {
-            PanelAction("Retry") { state.retry() }
+            PanelAction("Try now") { state.tryNow() }
             PanelAction("Pair again") { onRepair() }
         }
     }
