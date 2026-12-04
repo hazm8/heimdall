@@ -1,5 +1,6 @@
 package io.github.hazm8.heimdall.link
 
+import io.github.hazm8.heimdall.core.PendingApproval
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -16,13 +17,20 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The PC side of the seam for [BifrostConnectionTest]: it answers the nine allowlisted
- * methods from a fixed cast and refuses everything else, the way Bifrost would. It can
- * also raise an Approval, which Hermes does with a server→client request rather than an
- * answer to anything.
+ * methods from a fixed cast and refuses everything else, the way Bifrost would.
+ *
+ * An Approval is modelled the way the *session authority* delivers it on `/api/ws`, not
+ * the legacy TUI dispatcher: an `approval.request` event whose payload is the prompt,
+ * settled by `approval.settled`, and answered with `approval.respond {session_id,
+ * execution_generation, prompt_id, choice}`. A prompt already pending when a Session is
+ * attached is also replayed in the `session.resume` snapshot's `prompts`, as the
+ * authority does.
  */
 internal class FakeHermes(
     /** Answer `prompt.submit` with this refusal reason, the way ADR-0003's proxy names one. */
     private val promptRefusal: String? = null,
+    /** The Approval each Session is already waiting on when it is attached. */
+    private val pendingOnResume: Map<String, PendingApproval> = emptyMap(),
     /** Refuse `projects.tree` the way an older Bifrost without the method would. */
     private val refuseProjects: Boolean = false,
     /** Refuse `session.history` with this reason, the way Bifrost does when the link is gone. */
@@ -38,6 +46,11 @@ internal class FakeHermes(
     /** True once the Device has said it answers server→client requests. */
     @Volatile
     var advertised: Boolean = false
+        private set
+
+    /** The parameters of the last `approval.respond`, so a test can read the exact key set. */
+    @Volatile
+    var answered: JsonObject? = null
         private set
 
     /** The Sessions this Device has attached to with `session.resume`. */
@@ -65,32 +78,67 @@ internal class FakeHermes(
         socket = webSocket
     }
 
+    /** The prompts this fake authority is still waiting on, as `session/prompt`. */
+    private val openPrompts =
+        java.util.concurrent.ConcurrentHashMap
+            .newKeySet<String>()
+
     /**
-     * Raise an Approval the way Hermes does: a server→client request with an `srq-…` id of
-     * its own and the queue's `request_id` inside it.
+     * Raise an Approval the way the session authority does: an `approval.request` event
+     * with the prompt in its payload. There is no request id and no reply to give — it is
+     * an event, so the Device learns of it the same way it learns of any other.
      */
     fun raiseApproval(
         sessionId: String,
-        requestId: String,
+        promptId: String,
+        executionGeneration: Long = GENERATION,
+    ) {
+        openPrompts += key(sessionId, promptId)
+        event(
+            type = "approval.request",
+            sessionId = sessionId,
+            payload = pendingPrompt(promptId, executionGeneration),
+        )
+    }
+
+    /** Settle an Approval the way the authority does, whoever answered it. */
+    fun settleApproval(
+        sessionId: String,
+        promptId: String,
+        executionGeneration: Long = GENERATION,
+    ) {
+        openPrompts -= key(sessionId, promptId)
+        event(
+            type = "approval.settled",
+            sessionId = sessionId,
+            payload =
+                buildJsonObject {
+                    put("prompt_id", JsonPrimitive(promptId))
+                    put("execution_generation", JsonPrimitive(executionGeneration))
+                },
+        )
+    }
+
+    private fun key(
+        sessionId: String,
+        promptId: String,
+    ): String = "$sessionId/$promptId"
+
+    private fun event(
+        type: String,
+        sessionId: String,
+        payload: JsonObject,
     ) {
         socket?.send(
             buildJsonObject {
                 put("jsonrpc", JsonPrimitive("2.0"))
-                put("id", JsonPrimitive("srq-$requestId"))
-                put("method", JsonPrimitive("approval"))
+                put("method", JsonPrimitive("event"))
                 put(
                     "params",
                     buildJsonObject {
+                        put("type", JsonPrimitive(type))
                         put("session_id", JsonPrimitive(sessionId))
-                        put("request_id", JsonPrimitive(requestId))
-                        put("command", JsonPrimitive("rm -rf build"))
-                        put(
-                            "choices",
-                            buildJsonArray {
-                                add(JsonPrimitive("once"))
-                                add(JsonPrimitive("deny"))
-                            },
-                        )
+                        put("payload", payload)
                     },
                 )
             }.toString(),
@@ -128,8 +176,6 @@ internal class FakeHermes(
             "prompt.submit" to { session, params -> submitted(session, params) },
             "session.interrupt" to { _, _ -> buildJsonObject { put("status", JsonPrimitive("interrupted")) } },
             "projects.tree" to { _, _ -> projectTree() },
-            "approval.respond" to
-                { session, _ -> talkingTo(session) { buildJsonObject { put("resolved", JsonPrimitive(1)) } } },
         )
 
     override fun onMessage(
@@ -144,8 +190,32 @@ internal class FakeHermes(
         val params = request["params"] as? JsonObject
         val sessionId = params?.get("session_id")?.jsonPrimitive?.content
         val reply =
-            answers[method]?.invoke(cast.firstOrNull { it.id == sessionId }, params) ?: Refused("method not allowed")
+            if (method == "approval.respond") {
+                answered = params
+                responded(sessionId, params)
+            } else {
+                answers[method]?.invoke(cast.firstOrNull { it.id == sessionId }, params)
+                    ?: Refused("method not allowed")
+            }
         webSocket.send(frame(request["id"], reply))
+    }
+
+    /** The authority refuses any key set but its own, and any choice but one on offer. */
+    private fun responded(
+        sessionId: String?,
+        params: JsonObject?,
+    ): Any {
+        val choice = params?.get("choice") as? JsonPrimitive
+        if (params?.keys != CANONICAL_APPROVAL_PARAMS || choice?.content !in APPROVAL_CHOICES) {
+            return Refused("invalid_params")
+        }
+        val promptId = params.getValue("prompt_id").jsonPrimitive.content
+        // A prompt that is no longer waiting is `already_resolved`, not a success.
+        val status = if (openPrompts.remove(key(sessionId.orEmpty(), promptId))) "resolved" else "already_resolved"
+        return buildJsonObject {
+            put("status", JsonPrimitive(status))
+            put("prompt_id", JsonPrimitive(promptId))
+        }
     }
 
     override fun onFailure(
@@ -239,14 +309,47 @@ internal class FakeHermes(
             )
         }
 
-    private fun resumed(session: Row): JsonObject =
-        buildJsonObject {
+    /**
+     * The canonical `session.resume` snapshot. `prompts` carries anything already waiting,
+     * which is how an Approval raised before this Device attached still reaches the Deck.
+     */
+    private fun resumed(session: Row): JsonObject {
+        val pending = pendingOnResume[session.id]
+        pending?.let { openPrompts += key(session.id, it.promptId) }
+        return buildJsonObject {
             put("session_id", JsonPrimitive(session.id))
-            put("message_count", JsonPrimitive(2))
+            put("stored_session_id", JsonPrimitive(session.id))
             put("messages", buildJsonArray { })
-            put("info", buildJsonObject { put("title", JsonPrimitive(session.title)) })
-            // The canonical snapshot names no pending Approval: it arrives as a server
-            // request instead, which is what the Approval test raises.
+            put("message_count", JsonPrimitive(2))
+            put("running", JsonPrimitive(pending != null))
+            put("authority_epoch", JsonPrimitive(1))
+            put("replay_epoch", JsonPrimitive("epoch"))
+            put("last_sequence", JsonPrimitive(0))
+            put("subscription_id", JsonPrimitive("sub-1"))
+            put("revision", JsonPrimitive(1))
+            put("execution_generation", JsonPrimitive(pending?.executionGeneration ?: 0))
+            put("pending", buildJsonArray { })
+            put(
+                "prompts",
+                buildJsonArray { pending?.let { add(pendingPrompt(it.promptId, it.executionGeneration)) } },
+            )
+            put("info", buildJsonObject { put("desktop_protocol", JsonPrimitive(STREAM)) })
+        }
+    }
+
+    /** One `CanonicalPendingPrompt` as the authority publishes it. */
+    private fun pendingPrompt(
+        promptId: String,
+        executionGeneration: Long,
+    ): JsonObject =
+        buildJsonObject {
+            put("kind", JsonPrimitive("approval"))
+            put("prompt_id", JsonPrimitive(promptId))
+            put("execution_generation", JsonPrimitive(executionGeneration))
+            put("command", JsonPrimitive("rm -rf build"))
+            put("description", JsonPrimitive("delete the build folder"))
+            put("choices", buildJsonArray { APPROVAL_CHOICES.forEach { add(JsonPrimitive(it)) } })
+            put("timeout_s", JsonPrimitive(60))
         }
 
     private fun frame(
@@ -318,4 +421,18 @@ internal class FakeHermes(
     private class Refused(
         val reason: String,
     )
+
+    companion object {
+        /** The generation the fake authority is executing under. */
+        const val GENERATION = 3L
+
+        /** The protocol the canonical snapshot names in `desktop_protocol`. */
+        const val STREAM = "hermes-gateway-v1"
+
+        /** v0.1 offers approve-once and deny; anything else is the authority's refusal. */
+        val APPROVAL_CHOICES = listOf("once", "deny")
+
+        /** Exactly the key set `AuthorityConnection.respond` accepts. */
+        val CANONICAL_APPROVAL_PARAMS = setOf("session_id", "execution_generation", "prompt_id", "choice")
+    }
 }

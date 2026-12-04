@@ -33,3 +33,18 @@ data class Approval(
      */
     fun demandsUserAction(): Boolean = status == ApprovalStatus.Pending
 }
+
+/**
+ * The Approval a Session is waiting on, named the way the session authority answers it.
+ *
+ * `approval.respond` identifies a pending Approval by `prompt_id` *within* the
+ * `execution_generation` that raised it, and refuses a prompt named under a stale
+ * generation. So the two travel together: an id alone cannot answer anything.
+ */
+@Serializable
+data class PendingApproval(
+    /** The authority's id for this prompt; `CanonicalPendingPrompt.prompt_id`. */
+    val promptId: String,
+    /** The execution that raised it; a later generation means this prompt is gone. */
+    val executionGeneration: Long,
+)

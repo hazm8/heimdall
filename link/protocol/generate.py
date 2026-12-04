@@ -67,14 +67,35 @@ def refs(node):
             yield from refs(value)
 
 
+# The method shapes the Deck reads from the session authority rather than the legacy
+# TUI dispatcher. A method in both halves of Hermes's contract has one wire name and two
+# shapes; these are the ones Heimdall has been moved onto. The rest stay on the legacy
+# shape because that is still what the Deck decodes (`prompt.submit`'s canonical result
+# declares no fields), and moving one is its own change.
+AUTHORITY_SHAPES = {"approval.respond", "session.resume"}
+
+
 def pin(upstream):
-    """Write the extract: allowlisted methods plus every schema their results reach."""
+    """Write the extract: allowlisted methods plus every schema their results reach.
+
+    Hermes names the legacy half ``methods`` and the session authority's half
+    ``x-canonical-methods``; a method moves to the authority's shape by being listed in
+    [AUTHORITY_SHAPES], and the rest keep the legacy entry they had.
+    """
     contract = json.loads(Path(upstream).read_text(encoding="utf-8"))
     schemas = contract["components"]["schemas"]
-    methods = [m for m in contract["methods"] if m["name"] in ALLOWLIST]
-    missing = ALLOWLIST - {m["name"] for m in methods}
+    legacy = {m["name"]: m for m in contract["methods"]}
+    canonical = {m["name"]: m for m in contract.get("x-canonical-methods") or []}
+    missing = ALLOWLIST - (set(legacy) | set(canonical))
     if missing:
         sys.exit(f"upstream has no such method: {sorted(missing)}")
+
+    def shape(name):
+        if name in AUTHORITY_SHAPES:
+            return canonical.get(name) or legacy[name]
+        return legacy.get(name) or canonical[name]
+
+    methods = [shape(name) for name in sorted(ALLOWLIST)]
 
     keep, queue = set(), [r for m in methods for r in refs(m["result"])]
     while queue:
