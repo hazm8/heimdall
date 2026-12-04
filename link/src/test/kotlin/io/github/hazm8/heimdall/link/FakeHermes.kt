@@ -16,7 +16,10 @@ import okhttp3.WebSocketListener
  * The PC side of the seam for [BifrostConnectionTest]: it answers the seven allowlisted
  * methods from a fixed cast and refuses everything else, the way Bifrost would.
  */
-internal class FakeHermes : WebSocketListener() {
+internal class FakeHermes(
+    /** Answer `prompt.submit` with this refusal reason, the way ADR-0003's proxy names one. */
+    private val promptRefusal: String? = null,
+) : WebSocketListener() {
     private val cast =
         listOf(
             Row("s-1", "Companion voice pipeline", "idle", "14 passed"),
@@ -56,13 +59,7 @@ internal class FakeHermes : WebSocketListener() {
         return when (method) {
             "session.history" -> talkingTo(session) { history(it) }
             "session.resume" -> talkingTo(session) { resumed(it) }
-            "prompt.submit" ->
-                talkingTo(session) {
-                    buildJsonObject {
-                        put("status", JsonPrimitive("streaming"))
-                        put("user_row_id", JsonPrimitive(7))
-                    }
-                }
+            "prompt.submit" -> submitted(session)
             "session.interrupt" -> buildJsonObject { put("status", JsonPrimitive("interrupted")) }
             "approval.respond" -> talkingTo(session) { buildJsonObject { put("resolved", JsonPrimitive(1)) } }
             else -> Refused("method not allowed")
@@ -73,6 +70,15 @@ internal class FakeHermes : WebSocketListener() {
         session: Row?,
         reply: (Row) -> JsonObject,
     ): Any = if (session == null) Refused("unknown session") else reply(session)
+
+    private fun submitted(session: Row?): Any =
+        promptRefusal?.let { Refused(it) }
+            ?: talkingTo(session) {
+                buildJsonObject {
+                    put("status", JsonPrimitive("streaming"))
+                    put("user_row_id", JsonPrimitive(7))
+                }
+            }
 
     private fun history(session: Row): JsonObject =
         buildJsonObject {
@@ -102,11 +108,14 @@ internal class FakeHermes : WebSocketListener() {
             put("jsonrpc", JsonPrimitive("2.0"))
             put("id", id ?: JsonPrimitive(0))
             if (reply is Refused) {
+                // Bifrost's refusal shape: a Hermes-shaped error whose `data.reason`
+                // names the rule that turned the call away (ADR-0003).
                 put(
                     "error",
                     buildJsonObject {
                         put("code", JsonPrimitive(-32000))
-                        put("message", JsonPrimitive(reply.reason))
+                        put("message", JsonPrimitive("forbidden"))
+                        put("data", buildJsonObject { put("reason", JsonPrimitive(reply.reason)) })
                     },
                 )
             } else {

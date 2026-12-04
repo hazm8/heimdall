@@ -7,6 +7,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -16,16 +17,11 @@ import org.junit.jupiter.api.Test
  * [FakeGateway], plus what only a socket can show.
  */
 class BifrostConnectionTest : HermesGatewayContract() {
-    private val server = MockWebServer()
+    private lateinit var server: MockWebServer
 
     @BeforeEach
     fun serveBifrost() {
-        server.dispatcher =
-            object : Dispatcher() {
-                override fun dispatch(request: RecordedRequest): MockResponse =
-                    MockResponse().withWebSocketUpgrade(FakeHermes())
-            }
-        server.start()
+        server = serve(FakeHermes())
     }
 
     @AfterEach
@@ -34,6 +30,17 @@ class BifrostConnectionTest : HermesGatewayContract() {
     }
 
     override fun gateway(): HermesGateway = BifrostConnection(server.url("/").toString(), DEVICE_TOKEN)
+
+    /** A fresh Bifrost serving [hermes], for a test that needs the suite's usual cast changed. */
+    private fun serve(hermes: FakeHermes): MockWebServer =
+        MockWebServer().apply {
+            dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        MockResponse().withWebSocketUpgrade(hermes)
+                }
+            start()
+        }
 
     @Test
     fun `the device token travels on the upgrade and nothing else identifies the Device`() =
@@ -50,6 +57,21 @@ class BifrostConnectionTest : HermesGatewayContract() {
             val failure = runCatching { gateway().resumeSession("no-such-session") }.exceptionOrNull()
 
             assertEquals(IllegalArgumentException::class.java, failure?.javaClass)
+            // Hermes's own reason reaches the caller; naming it "unknown" here would
+            // hide a resume refused for some other cause (see GLOSSARY.md:Refusal).
+            assertEquals("unknown session", failure?.message)
+        }
+
+    @Test
+    fun `a refusal's reason reaches the caller verbatim, not paraphrased`() =
+        runTest {
+            server.shutdown()
+            server = serve(FakeHermes(promptRefusal = "permission_denied"))
+
+            val result = BifrostConnection(server.url("/").toString(), DEVICE_TOKEN).sendPrompt("s-1", "hello")
+
+            assertFalse(result.success)
+            assertEquals("permission_denied", result.error)
         }
 
     private companion object {

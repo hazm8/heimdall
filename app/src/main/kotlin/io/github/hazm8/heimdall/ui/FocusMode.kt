@@ -42,6 +42,9 @@ fun FocusMode(
     Column(modifier = modifier.fillMaxSize()) {
         FocusBar(session)
         if (session == null) return
+        state.refusals[session.id]?.let { refusal ->
+            RefusalNote(refusal, Modifier.padding(HeimdallSpacing.Lg))
+        }
         Transcript(state, session)
     }
 }
