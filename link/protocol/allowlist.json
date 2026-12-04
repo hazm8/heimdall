@@ -2,6 +2,7 @@
     "session.list": "viewer",
     "session.active_list": "viewer",
     "session.history": "viewer",
+    "projects.tree": "viewer",
     "session.resume": "operator",
     "prompt.submit": "operator",
     "session.interrupt": "operator",

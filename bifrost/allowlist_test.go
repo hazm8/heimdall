@@ -73,13 +73,14 @@ func TestAllowlistIsExactlyTheMethodsTheAdapterSends(t *testing.T) {
 	}
 }
 
-// The tripwire on ADR-0003: the seven methods, and the Role each one needs.
+// The tripwire on ADR-0003: the eight methods, and the Role each one needs.
 // Weakening a minimum here has to be a deliberate edit, not a side effect.
-func TestAllowlistKeepsTheSevenMethodsAndTheirMinimums(t *testing.T) {
+func TestAllowlistKeepsTheEightMethodsAndTheirMinimums(t *testing.T) {
 	want := map[string]Role{
 		"session.list":        Viewer,
 		"session.active_list": Viewer,
 		"session.history":     Viewer,
+		"projects.tree":       Viewer,
 		"session.resume":      Operator,
 		"prompt.submit":       Operator,
 		"session.interrupt":   Operator,
@@ -120,7 +121,7 @@ func TestAllowlistRefusesBannedParametersOnEveryMethod(t *testing.T) {
 		"accept_hooks",
 		"client_env",
 	}
-	for _, method := range []string{"prompt.submit", "session.resume", "approval.respond", "session.list"} {
+	for _, method := range []string{"prompt.submit", "session.resume", "approval.respond", "session.list", "projects.tree"} {
 		for _, name := range banned {
 			params := json.RawMessage(`{"` + name + `": true}`)
 			if allowedParams(params) {
