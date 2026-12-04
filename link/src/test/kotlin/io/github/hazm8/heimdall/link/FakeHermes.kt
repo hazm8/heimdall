@@ -76,6 +76,11 @@ internal class FakeHermes(
         )
     }
 
+    /** Close the device socket the way a restarting (or revoking) Bifrost would. */
+    fun closeSocket(reason: String = "Bifrost restarting") {
+        socket?.close(1001, reason)
+    }
+
     /** One handler per allowlisted method; anything else is refused the way Bifrost would. */
     private val answers: Map<String, (Row?) -> Any> =
         mapOf(

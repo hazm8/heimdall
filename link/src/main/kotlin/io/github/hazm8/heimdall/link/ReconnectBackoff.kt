@@ -17,16 +17,18 @@ import kotlin.random.Random
 internal class ReconnectBackoff(
     /** The random source for the jitter, in -1.0..1.0. Tests pass a fixed one. */
     private val jitter: () -> Double = { Random.nextDouble(-1.0, 1.0) },
+    /** The ladder, in milliseconds. Tests pass a short one so a retry is quick. */
+    private val ladder: LongArray = DEFAULT_LADDER,
 ) {
-    /** The wait before the given attempt, in milliseconds. */
+    /** The wait before the given attempt, in milliseconds. Attempt 1 waits [ladder]'s first step. */
     fun delayMillis(attempt: Int): Long {
-        val step = LADDER[(attempt - 1).coerceIn(0, LADDER.lastIndex)]
+        val step = ladder[(attempt - 1).coerceIn(0, ladder.lastIndex)]
         return (step * (1.0 + JITTER * jitter())).toLong().coerceAtLeast(0L)
     }
 
     private companion object {
         /** The ladder, in milliseconds: doubling to a ceiling of 30 s. */
-        val LADDER = longArrayOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L)
+        val DEFAULT_LADDER = longArrayOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L)
 
         /** The jitter fraction: a wait is never more than a fifth off its step. */
         const val JITTER = 0.2

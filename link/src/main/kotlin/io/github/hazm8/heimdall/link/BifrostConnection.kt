@@ -8,7 +8,14 @@ import io.github.hazm8.heimdall.link.protocol.PromptSubmitResult
 import io.github.hazm8.heimdall.link.protocol.SessionActiveListResult
 import io.github.hazm8.heimdall.link.protocol.SessionHistoryResult
 import io.github.hazm8.heimdall.link.protocol.SessionListResult
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -61,13 +68,41 @@ internal class GatewayFailure(
  * requests, and treats one that attaches without advertising as unable to answer at all,
  * so [advertise] runs before any other call.
  *
+ * The socket is replaceable. OkHttp's `onFailure` and `onClosed`, a `send()` that returns
+ * false and an unanswered 30 s ping all mean the socket is gone; the connection then
+ * discards it — never reuses it — and dials again with the same stored endpoint and
+ * token. [ReconnectBackoff] spaces the attempts, and [connection] tells the screens what
+ * is happening. A revoked Device is refused at the upgrade (401) or closed with a
+ * revocation reason; that is not retried, and [ConnectionState.NotConnected.Reason.Revoked]
+ * sends the app back to Setup.
+ *
  * shortcut: `sessions.changed` is a bare "refetch the list" signal with no status in it,
  * so this adapter ignores it and the app re-lists on a clock instead.
  */
-class BifrostConnection(
+class BifrostConnection private constructor(
     private val endpoint: String,
     private val deviceToken: String,
+    private val backoff: ReconnectBackoff,
+    private val scope: CoroutineScope,
+    httpClient: OkHttpClient,
 ) : HermesGateway {
+    /** The two stored values are all a dial needs: no new credential, no new pairing. */
+    constructor(endpoint: String, deviceToken: String) : this(
+        endpoint,
+        deviceToken,
+        ReconnectBackoff(),
+        CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        defaultClient(),
+    )
+
+    /** A connection whose waits and threads a test controls; never used by the app. */
+    internal constructor(
+        endpoint: String,
+        deviceToken: String,
+        backoff: ReconnectBackoff,
+        scope: CoroutineScope,
+    ) : this(endpoint, deviceToken, backoff, scope, defaultClient())
+
     /**
      * Bifrost mints an upstream ticket before it upgrades this socket, and minting
      * starts the Hermes CLI, which costs about five seconds. The handshake therefore
@@ -75,11 +110,11 @@ class BifrostConnection(
      * would give up just before the socket came up. Give the handshake room; the
      * timeout that matters once it is up is the per-call one below.
      */
-    private val client =
-        OkHttpClient
-            .Builder()
-            .readTimeout(WS_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .build()
+    private val client = httpClient
+
+    private val _connection = MutableStateFlow<ConnectionState>(ConnectionState.Connecting)
+
+    override val connection: StateFlow<ConnectionState> = _connection.asStateFlow()
 
     private val pending = ConcurrentHashMap<Long, CompletableFuture<JsonElement>>()
     private val nextId = AtomicLong(1)
@@ -99,8 +134,22 @@ class BifrostConnection(
     /** Live Sessions this socket has already joined, so an Approval on one can reach us. */
     private val attached = ConcurrentHashMap.newKeySet<String>()
 
-    /** Connects on the first call, so constructing a connection never blocks or fails. */
-    private val socket: WebSocket by lazy { connect() }
+    /** Guards [socket] and [dialCycle]: two threads must never dial or replace twice. */
+    private val lock = Any()
+
+    /**
+     * The socket calls go into, non-null only while it is believed open. A dead socket
+     * is discarded here, so no call can ever be sent into one that is gone.
+     */
+    @Volatile
+    private var socket: WebSocket? = null
+
+    /** The dial cycle callers wait on while there is no socket; null between cycles. */
+    private var dialCycle: CompletableFuture<WebSocket>? = null
+
+    /** True once a socket has been up: a later failure reconnects; the first one does not. */
+    @Volatile
+    private var everConnected = false
 
     override suspend fun listStoredSessions(): List<Session> =
         withContext(Dispatchers.IO) {
@@ -228,14 +277,13 @@ class BifrostConnection(
         return { listeners -= onChange }
     }
 
-    private fun connect(): WebSocket {
-        val request =
-            Request
-                .Builder()
-                .url(endpoint)
-                .header("Authorization", "Bearer $deviceToken")
-                .build()
-        return client.newWebSocket(request, Frames())
+    override fun tryNow() {
+        synchronized(lock) {
+            if (socket != null || dialCycle != null) return
+            val cycle = CompletableFuture<WebSocket>()
+            dialCycle = cycle
+            scope.launch { runDialCycle(cycle, immediate = true) }
+        }
     }
 
     /**
@@ -246,7 +294,7 @@ class BifrostConnection(
      * instead of shown — and a failure here must therefore stop the caller, not be
      * swallowed, or the Device would attach and silently cancel other clients' Approvals.
      */
-    private fun advertise() {
+    private suspend fun advertise() {
         if (!advertised.compareAndSet(false, true)) return
         try {
             call(
@@ -259,33 +307,310 @@ class BifrostConnection(
         }
     }
 
-    /** One JSON-RPC call against the device socket; returns its `result`. */
-    private fun call(
+    /**
+     * The socket to send on, dialling (or joining the dial in flight) when there is none.
+     *
+     * While the link is down this waits for the attempt in flight and fails honestly if
+     * that attempt fails last; it never sends into the discarded socket. A link that was
+     * never up does not retry on a call: Try now is the user's decision, not a call's.
+     */
+    private fun openSocket(): WebSocket {
+        requireDialable()
+        return awaitDial(cycleToJoin())
+    }
+
+    /** Fail fast when the link is down for good, with the reason the screen is showing. */
+    private fun requireDialable() {
+        val current = _connection.value
+        if (current is ConnectionState.NotConnected) throw GatewayFailure(reasonText(current.reason))
+    }
+
+    /** The dial cycle to wait on: the one in flight, or a new one for this call's dial. */
+    private fun cycleToJoin(): CompletableFuture<WebSocket> =
+        synchronized(lock) {
+            socket?.let { live -> return CompletableFuture.completedFuture(live) }
+            dialCycle ?: CompletableFuture<WebSocket>().also { fresh ->
+                dialCycle = fresh
+                scope.launch { runDialCycle(fresh, immediate = !everConnected) }
+            }
+        }
+
+    /** Wait for the dial cycle; a cycle that ends without a socket is a failure here. */
+    private fun awaitDial(cycle: CompletableFuture<WebSocket>): WebSocket =
+        runCatching { cycle.get(LINK_WAIT_SECONDS, TimeUnit.SECONDS) }
+            .getOrElse { failure -> throw waitingFailure(failure) }
+
+    /** What a completed-with-failure dial cycle means to the caller. */
+    private fun waitingFailure(failure: Throwable): GatewayFailure =
+        when (failure) {
+            is TimeoutException -> GatewayFailure("Bifrost did not come back in time", failure)
+            is InterruptedException -> {
+                Thread.currentThread().interrupt()
+                GatewayFailure("Interrupted while waiting for Bifrost", failure)
+            }
+            is ExecutionException -> GatewayFailure(failure.cause?.message ?: NOT_CONNECTED_REASON, failure.cause)
+            else -> GatewayFailure("Bifrost is not connected", failure)
+        }
+
+    /**
+     * One dial cycle: dial until a socket opens, then hand it to everyone waiting.
+     *
+     * A never-connected link stops at the first failure with [ConnectionState.NotConnected]
+     * and waits for [tryNow]; a link that was up keeps climbing [ReconnectBackoff], because
+     * a Bifrost that restarts must heal without the user. The wait sits after a failed
+     * attempt, so the time an attempt itself spent is not added to it.
+     */
+    private suspend fun runDialCycle(
+        cycle: CompletableFuture<WebSocket>,
+        immediate: Boolean,
+    ) {
+        var attempt = 0
+        var waits = 0
+        try {
+            while (true) {
+                attempt += 1
+                announceDial(attempt)
+                if (attempt > 1 || !immediate) delay(backoff.delayMillis(++waits))
+                when (val outcome = dialAttempt(cycle)) {
+                    is DialAttempt.Opened -> {
+                        install(cycle, outcome.socket)
+                        return
+                    }
+                    DialAttempt.Retry -> Unit
+                    DialAttempt.Stop -> return
+                }
+            }
+        } finally {
+            synchronized(lock) { if (dialCycle === cycle) dialCycle = null }
+        }
+    }
+
+    /** What one dial produced: a socket, another try, or a link that is down for good. */
+    private sealed interface DialAttempt {
+        data class Opened(
+            val socket: WebSocket,
+        ) : DialAttempt
+
+        data object Retry : DialAttempt
+
+        data object Stop : DialAttempt
+    }
+
+    /** One dial, with its two terminal cases taken care of here. */
+    private fun dialAttempt(cycle: CompletableFuture<WebSocket>): DialAttempt =
+        try {
+            DialAttempt.Opened(dialOnce())
+        } catch (_: DeviceRevoked) {
+            refuseRevoked(cycle)
+            DialAttempt.Stop
+        } catch (failure: GatewayFailure) {
+            if (everConnected) {
+                DialAttempt.Retry
+            } else {
+                refuseFirstDial(cycle, failure)
+                DialAttempt.Stop
+            }
+        }
+
+    /** Say what the next attempt is, before it is made. */
+    private fun announceDial(attempt: Int) {
+        _connection.value =
+            if (everConnected) {
+                ConnectionState.Reconnecting(attempt)
+            } else {
+                ConnectionState.Connecting
+            }
+    }
+
+    /** A refused Device: the link is down for good, and every waiter fails with that. */
+    private fun refuseRevoked(cycle: CompletableFuture<WebSocket>) {
+        _connection.value = ConnectionState.NotConnected(ConnectionState.NotConnected.Reason.Revoked)
+        cycle.completeExceptionally(GatewayFailure(REVOKED_REASON))
+    }
+
+    /** A link that never came up: say why and stop; only [tryNow] dials again. */
+    private fun refuseFirstDial(
+        cycle: CompletableFuture<WebSocket>,
+        failure: GatewayFailure,
+    ) {
+        val detail = failure.message ?: NOT_CONNECTED_REASON
+        _connection.value = ConnectionState.NotConnected(ConnectionState.NotConnected.Reason.Unreachable(detail))
+        cycle.completeExceptionally(GatewayFailure(detail, failure))
+    }
+
+    /** Take the fresh socket as the live one, and make it a genuinely new connection. */
+    private fun install(
+        cycle: CompletableFuture<WebSocket>,
+        fresh: WebSocket,
+    ) {
+        synchronized(lock) {
+            socket = fresh
+            dialCycle = null
+        }
+        // A new socket is a new connection: what the old one advertised, which
+        // Sessions it joined and what its calls decided are all forgotten.
+        advertised.set(false)
+        attached.clear()
+        statuses.clear()
+        approvals.clear()
+        approvalRequests.clear()
+        everConnected = true
+        _connection.value = ConnectionState.Connected
+        cycle.complete(fresh)
+    }
+
+    /** Open one socket and wait for its handshake; the caller owns what happens next. */
+    private fun dialOnce(): WebSocket {
+        val opened = CompletableFuture<WebSocket>()
+        val request =
+            Request
+                .Builder()
+                .url(endpoint)
+                .header("Authorization", "Bearer $deviceToken")
+                .build()
+        val started =
+            try {
+                client.newWebSocket(request, Frames(opened))
+            } catch (failure: IllegalArgumentException) {
+                throw GatewayFailure("Bifrost's address is not usable: ${failure.message}", failure)
+            }
+        return runCatching { opened.get(DIAL_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
+            .getOrElse { failure ->
+                started.cancel()
+                throw dialFailure(failure)
+            }
+    }
+
+    /** What a completed-with-failure handshake means. */
+    private fun dialFailure(failure: Throwable): Throwable =
+        when (failure) {
+            is TimeoutException -> GatewayFailure("Bifrost did not answer in time", failure)
+            is InterruptedException -> {
+                Thread.currentThread().interrupt()
+                GatewayFailure("Interrupted while dialling Bifrost", failure)
+            }
+            is ExecutionException -> failure.cause ?: GatewayFailure("Bifrost refused the connection", failure)
+            else -> GatewayFailure("Bifrost refused the connection", failure)
+        }
+
+    /**
+     * The current socket is gone: fail everything waiting on it and dial again.
+     *
+     * A late report from a socket that was already discarded is ignored, so an old
+     * socket's callback can never take down the one that replaced it.
+     */
+    private fun socketLost(
+        webSocket: WebSocket,
+        detail: String,
+        revoked: Boolean,
+    ) {
+        val current =
+            synchronized(lock) {
+                if (socket !== webSocket) {
+                    false
+                } else {
+                    socket = null
+                    true
+                }
+            }
+        if (!current) return
+        failPending(GatewayFailure(detail))
+        if (revoked) {
+            revoke()
+        } else {
+            startDialCycle()
+        }
+    }
+
+    /** A dead socket was found outside a callback: discard it and reconnect after a wait. */
+    private fun startDialCycle() {
+        synchronized(lock) {
+            if (socket != null || dialCycle != null || _connection.value is ConnectionState.NotConnected) return
+            val cycle = CompletableFuture<WebSocket>()
+            dialCycle = cycle
+            scope.launch { runDialCycle(cycle, immediate = false) }
+        }
+    }
+
+    /** Bifrost refused this Device. Nothing here can fix that, so nothing is retried. */
+    private fun revoke() {
+        val dead = synchronized(lock) { socket.also { socket = null } }
+        dead?.cancel()
+        failPending(GatewayFailure(REVOKED_REASON))
+        _connection.value = ConnectionState.NotConnected(ConnectionState.NotConnected.Reason.Revoked)
+    }
+
+    private fun failPending(failure: GatewayFailure) {
+        pending.values.forEach { it.completeExceptionally(failure) }
+        pending.clear()
+    }
+
+    /**
+     * One JSON-RPC call against the device socket; returns its `result`.
+     *
+     * A `send()` that returns false means the frame went nowhere: the socket is treated
+     * as dead, the call joins the replacing dial once, and only then fails.
+     */
+    private suspend fun call(
         method: GatewayMethod,
         params: JsonObject = JsonObject(emptyMap()),
     ): JsonElement {
         if (method != GatewayMethod.ClientCapabilities) advertise()
         val id = nextId.getAndIncrement()
-        val reply = CompletableFuture<JsonElement>()
-        pending[id] = reply
-        return try {
-            socket.send(
-                buildJsonObject {
-                    put("jsonrpc", JsonPrimitive("2.0"))
-                    put("id", JsonPrimitive(id))
-                    put("method", JsonPrimitive(method.wire))
-                    put("params", params)
-                }.toString(),
-            )
-            reply.get(RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        } catch (timeout: TimeoutException) {
-            throw GatewayFailure("Bifrost did not answer ${method.wire} in time", timeout)
-        } catch (failure: ExecutionException) {
-            throw GatewayFailure(failure.cause?.message ?: "Bifrost refused ${method.wire}", failure)
+        val frame =
+            buildJsonObject {
+                put("jsonrpc", JsonPrimitive("2.0"))
+                put("id", JsonPrimitive(id))
+                put("method", JsonPrimitive(method.wire))
+                put("params", params)
+            }.toString()
+        var sends = 0
+        while (true) {
+            val target = openSocket()
+            val reply = CompletableFuture<JsonElement>()
+            pending[id] = reply
+            if (target.send(frame)) {
+                return awaitReply(id, reply, method)
+            }
+            pending.remove(id)
+            socketLost(target, "Bifrost closed the socket", revoked = false)
+            sends += 1
+            if (sends >= SEND_ATTEMPTS) throw GatewayFailure("Bifrost is not connected")
+        }
+    }
+
+    /** Wait for one call's reply, then stop tracking it whatever happened. */
+    private fun awaitReply(
+        id: Long,
+        reply: CompletableFuture<JsonElement>,
+        method: GatewayMethod,
+    ): JsonElement {
+        try {
+            return runCatching { reply.get(RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
+                .getOrElse { failure -> throw replyFailure(failure, method) }
         } finally {
             pending.remove(id)
         }
     }
+
+    /** What a completed-with-failure call means to its caller. */
+    private fun replyFailure(
+        failure: Throwable,
+        method: GatewayMethod,
+    ): GatewayFailure =
+        when (failure) {
+            is TimeoutException -> GatewayFailure("Bifrost did not answer ${method.wire} in time", failure)
+            is ExecutionException ->
+                GatewayFailure(failure.cause?.message ?: "Bifrost refused ${method.wire}", failure)
+            else -> GatewayFailure("Bifrost refused ${method.wire}", failure)
+        }
+
+    /** What the UI says about a link that is not up. One wording, one place. */
+    private fun reasonText(reason: ConnectionState.NotConnected.Reason): String =
+        when (reason) {
+            is ConnectionState.NotConnected.Reason.Unreachable -> reason.detail
+            ConnectionState.NotConnected.Reason.Revoked -> REVOKED_REASON
+        }
 
     /**
      * JSON-RPC is peer to peer, so one socket carries three kinds of frame: this Device's
@@ -427,23 +752,76 @@ class BifrostConnection(
         return session
     }
 
-    /** The socket listener: hands every text frame to [onFrame], wakes waiters on failure. */
-    private inner class Frames : WebSocketListener() {
+    /**
+     * The socket listener: hands every text frame to [onFrame], opens the dial's future
+     * on success and reports a dead socket once, whichever way it died.
+     *
+     * [opened] distinguishes a socket that never came up (a refused or unreachable
+     * upgrade) from one that came up and then died.
+     */
+    private inner class Frames(
+        private val opened: CompletableFuture<WebSocket>,
+    ) : WebSocketListener() {
+        override fun onOpen(
+            webSocket: WebSocket,
+            response: Response,
+        ) {
+            opened.complete(webSocket)
+        }
+
         override fun onMessage(
             webSocket: WebSocket,
             text: String,
-        ) = onFrame(text)
+        ) {
+            // A frame from a discarded socket is not news; one from the socket still
+            // being dialled is.
+            if (socket == null || socket === webSocket) onFrame(text)
+        }
+
+        override fun onClosing(
+            webSocket: WebSocket,
+            code: Int,
+            reason: String,
+        ) {
+            webSocket.close(NORMAL_CLOSURE, null)
+        }
+
+        override fun onClosed(
+            webSocket: WebSocket,
+            code: Int,
+            reason: String,
+        ) {
+            if (!opened.isDone) {
+                opened.completeExceptionally(GatewayFailure("Bifrost closed the connection before it opened"))
+                return
+            }
+            val detail =
+                if (reason.isBlank()) "Bifrost closed the connection" else "Bifrost closed the connection: $reason"
+            socketLost(webSocket, detail, revoked = reason.contains(REVOKED_MARKER, ignoreCase = true))
+        }
 
         override fun onFailure(
             webSocket: WebSocket,
             t: Throwable,
             response: Response?,
         ) {
-            val lost = GatewayFailure("Bifrost connection lost", t)
-            pending.values.forEach { it.completeExceptionally(lost) }
-            pending.clear()
+            val refused = response?.code == HTTP_UNAUTHORIZED
+            if (!opened.isDone) {
+                opened.completeExceptionally(
+                    if (refused) {
+                        DeviceRevoked()
+                    } else {
+                        GatewayFailure("Bifrost did not answer: ${t.message ?: t.javaClass.simpleName}", t)
+                    },
+                )
+                return
+            }
+            socketLost(webSocket, "Bifrost connection lost", revoked = refused)
         }
     }
+
+    /** A refused upgrade: Bifrost will not admit this Device again, so nothing is retried. */
+    private class DeviceRevoked : Exception(REVOKED_REASON)
 
     private companion object {
         /** A stuck Bifrost must not wedge the UI; the call fails and the caller shows why. */
@@ -451,6 +829,33 @@ class BifrostConnection(
 
         /** The handshake waits for Bifrost to mint an upstream ticket; see [client]. */
         const val WS_READ_TIMEOUT_SECONDS = 30L
+
+        /** How long a call waits for a replacing socket before it fails honestly. */
+        const val LINK_WAIT_SECONDS = 30L
+
+        /** The handshake is slower than a cold HTTP call; give it the room Bifrost needs. */
+        const val DIAL_TIMEOUT_SECONDS = 60L
+
+        /** OkHttp's ping: an idle, blackholed socket is noticed within this, not never. */
+        const val PING_INTERVAL_SECONDS = 30L
+
+        /** One resend after a `send()` that returned false; a second failure is honestly final. */
+        const val SEND_ATTEMPTS = 2
+
+        /** OkHttp reports a refused upgrade as this. */
+        const val HTTP_UNAUTHORIZED = 401
+
+        /** A WebSocket's normal closure code. */
+        const val NORMAL_CLOSURE = 1000
+
+        /** Bifrost's close reason when it has revoked the Device's token. */
+        const val REVOKED_MARKER = "revoked"
+
+        /** The one wording the app shows for a revoked Device. */
+        const val REVOKED_REASON = "This device was revoked"
+
+        /** What a first dial that never came up says when the failure carried no message. */
+        const val NOT_CONNECTED_REASON = "Bifrost did not answer"
 
         /** Hermes's name for "answer this dangerous command"; see [onServerRequest]. */
         const val APPROVAL_REQUEST = "approval"
@@ -460,6 +865,14 @@ class BifrostConnection(
 
         /** Hermes adds fields within a version; the generated models carry what Heimdall reads. */
         val json = Json { ignoreUnknownKeys = true }
+
+        /** The one client the app dials with: the handshake timeout and the 30 s ping. */
+        fun defaultClient(): OkHttpClient =
+            OkHttpClient
+                .Builder()
+                .readTimeout(WS_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .pingInterval(PING_INTERVAL_SECONDS, TimeUnit.SECONDS)
+                .build()
     }
 }
 

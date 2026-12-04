@@ -27,7 +27,7 @@ class SessionLifecycleTest {
     @Test
     fun `walk from Dashboard through an Approval and a Prompt and back`() =
         runTest(UnconfinedTestDispatcher()) {
-            val state = HeimdallAppState(FakeGateway(now = { 1_000L }), this)
+            val state = HeimdallAppState(FakeGateway(now = { 1_000L }), backgroundScope)
 
             // Dashboard lists the seeded Sessions, Selection starts on the first row.
             assertEquals(Screen.Dashboard, state.screen)
@@ -93,7 +93,7 @@ class SessionLifecycleTest {
                                 fake.sendPrompt(sessionId, prompt)
                             }
                     },
-                    this,
+                    backgroundScope,
                 )
             val id = state.selection()!!.id
 
@@ -130,7 +130,7 @@ class SessionLifecycleTest {
                             approve: Boolean,
                         ): ApprovalResult = ApprovalResult(success = false, error = "not_found")
                     },
-                    this,
+                    backgroundScope,
                 )
             repeat(state.sessions.size) {
                 if (state.selection()?.isWaitingOnApproval() != true) state.nextAttention()
@@ -156,7 +156,7 @@ class SessionLifecycleTest {
                             prompt: String,
                         ): PromptResult = PromptResult(success = false, error = "Unknown Session: $sessionId")
                     },
-                    this,
+                    backgroundScope,
                 )
             val id = state.selection()!!.id
 
@@ -169,7 +169,7 @@ class SessionLifecycleTest {
     @Test
     fun `the triggers step the Selection one Project at a time and wrap`() =
         runTest(UnconfinedTestDispatcher()) {
-            val state = HeimdallAppState(FakeGateway(now = { 1_000L }), this)
+            val state = HeimdallAppState(FakeGateway(now = { 1_000L }), backgroundScope)
             val rows = state.dashboardSessions()
             val starts = rows.indices.filter { it == 0 || rows[it - 1].project != rows[it].project }
             assertTrue(starts.size > 2)
@@ -193,7 +193,7 @@ class SessionLifecycleTest {
     @Test
     fun `Composing sends nothing until Send, and Cancel throws the draft away`() =
         runTest(UnconfinedTestDispatcher()) {
-            val state = HeimdallAppState(FakeGateway(now = { 1_000L }), this)
+            val state = HeimdallAppState(FakeGateway(now = { 1_000L }), backgroundScope)
             val id = state.selection()!!.id
             state.openFocus()
             val before = state.transcripts.getValue(id)
@@ -227,7 +227,7 @@ class SessionLifecycleTest {
     @Test
     fun `a rested Selection is prefetched, and a flick fires no fetches`() =
         runTest(UnconfinedTestDispatcher()) {
-            val state = HeimdallAppState(FakeGateway(now = { 1_000L }), this)
+            val state = HeimdallAppState(FakeGateway(now = { 1_000L }), backgroundScope)
             val first = state.selectionId!!
             val second = state.dashboardSessions().last().id
             assertFalse(second in state.transcripts)
@@ -266,7 +266,7 @@ class SessionLifecycleTest {
                             return fake.getTranscript(sessionId)
                         }
                     },
-                    this,
+                    backgroundScope,
                 )
             val id = state.selection()!!.id
             state.openFocus()
