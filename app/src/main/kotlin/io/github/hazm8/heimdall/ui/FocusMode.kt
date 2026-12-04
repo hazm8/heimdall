@@ -46,7 +46,37 @@ fun FocusMode(
         state.refusals[session.id]?.let { refusal ->
             RefusalNote(refusal, Modifier.padding(HeimdallSpacing.Lg))
         }
+        state.transcriptFailures[session.id]?.let { reason ->
+            TranscriptFailure(reason, Modifier.padding(HeimdallSpacing.Lg))
+        }
         Transcript(state, session)
+    }
+}
+
+/**
+ * A Transcript read that failed, in the same voice as the "Not connected" panel: what
+ * could not be read, the PC's own reason, and what the user is looking at instead.
+ *
+ * This is what stops a failed read from looking like a Session with no messages
+ * (issue #58).
+ */
+@Composable
+private fun TranscriptFailure(
+    reason: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(HeimdallSpacing.Xs),
+    ) {
+        Text("Transcript unavailable", style = HeimdallTokens.Title, color = HeimdallTokens.Error)
+        Text(text = reason, style = HeimdallTokens.Body, color = HeimdallTokens.Mist)
+        Text(
+            "This is not an empty Session: the read failed. " +
+                "It clears when the link is back and the Transcript is read again.",
+            style = HeimdallTokens.Label,
+            color = HeimdallTokens.Dim,
+        )
     }
 }
 
@@ -81,7 +111,9 @@ private fun Transcript(
     state: HeimdallAppState,
     session: Session,
 ) {
-    val messages = state.transcripts[session.id].orEmpty()
+    // A failed read keeps the last good rows; with none, the failure panel above is the
+    // whole answer, so an empty list must not be drawn under it (issue #58).
+    val messages = state.transcripts[session.id] ?: return
     val waiting = session.isWaitingOnApproval()
     val listState = rememberLazyListState()
     // The view follows the newest row when it is already there, so a Prompt sent from the

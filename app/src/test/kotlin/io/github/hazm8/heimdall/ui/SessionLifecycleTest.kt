@@ -7,6 +7,7 @@ import io.github.hazm8.heimdall.link.ApprovalResult
 import io.github.hazm8.heimdall.link.FakeGateway
 import io.github.hazm8.heimdall.link.HermesGateway
 import io.github.hazm8.heimdall.link.PromptResult
+import io.github.hazm8.heimdall.link.TranscriptResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -162,7 +163,7 @@ class SessionLifecycleTest {
                             return fake.answerApproval(sessionId, approvalId, approve)
                         }
 
-                        override suspend fun getTranscript(sessionId: String): List<AgentMessage> {
+                        override suspend fun getTranscript(sessionId: String): TranscriptResult {
                             fetches++
                             return fake.getTranscript(sessionId)
                         }
@@ -303,7 +304,7 @@ class SessionLifecycleTest {
             val state =
                 HeimdallAppState(
                     object : HermesGateway by fake {
-                        override suspend fun getTranscript(sessionId: String): List<AgentMessage> {
+                        override suspend fun getTranscript(sessionId: String): TranscriptResult {
                             if (fetches++ > 0) refresh.await()
                             return fake.getTranscript(sessionId)
                         }
@@ -341,7 +342,7 @@ class SessionLifecycleTest {
                             return fake.sendPrompt(sessionId, prompt)
                         }
 
-                        override suspend fun getTranscript(sessionId: String): List<AgentMessage> {
+                        override suspend fun getTranscript(sessionId: String): TranscriptResult {
                             fetches++
                             return fake.getTranscript(sessionId)
                         }
@@ -398,5 +399,96 @@ class SessionLifecycleTest {
 
         // Nothing to land on yet.
         assertNull(transcriptFollowIndex(landed = false, following = true, lastIndex = 0))
+    }
+
+    @Test
+    fun `a failed Transcript read is shown as a failure, never as an empty Session`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val fake = FakeGateway(now = { 1_000L })
+            var refuse = true
+            val state =
+                HeimdallAppState(
+                    object : HermesGateway by fake {
+                        override suspend fun getTranscript(sessionId: String): TranscriptResult =
+                            if (refuse) {
+                                TranscriptResult.Failed("Bifrost is not answering")
+                            } else {
+                                fake.getTranscript(sessionId)
+                            }
+                    },
+                    backgroundScope,
+                )
+            val id = state.selectionId!!
+            state.openFocus()
+
+            // The PC's own reason reaches the screen; the read is not cached as "no messages".
+            assertEquals("Bifrost is not answering", state.transcriptFailures[id])
+            assertFalse(id in state.transcripts, "a failed read must not be cached as an empty Transcript")
+
+            // The next successful read clears the failure and shows the real rows.
+            refuse = false
+            state.openFocus()
+
+            assertNull(state.transcriptFailures[id])
+            assertTrue(state.transcripts.getValue(id).isNotEmpty())
+        }
+
+    @Test
+    fun `an empty Transcript is a real answer, not a failed read`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val fake = FakeGateway(now = { 1_000L })
+            val state =
+                HeimdallAppState(
+                    object : HermesGateway by fake {
+                        override suspend fun getTranscript(sessionId: String): TranscriptResult =
+                            TranscriptResult.Read(emptyList())
+                    },
+                    backgroundScope,
+                )
+            val id = state.selectionId!!
+            state.openFocus()
+
+            assertEquals(emptyList<AgentMessage>(), state.transcripts.getValue(id))
+            assertTrue(state.transcriptFailures.isEmpty(), "an empty Session is not a failed read")
+        }
+
+    @Test
+    fun `a failed refresh keeps the last good Transcript`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val fake = FakeGateway(now = { 1_000L })
+            var refuse = false
+            val state =
+                HeimdallAppState(
+                    object : HermesGateway by fake {
+                        override suspend fun getTranscript(sessionId: String): TranscriptResult =
+                            if (refuse) {
+                                TranscriptResult.Failed("Bifrost is not answering")
+                            } else {
+                                fake.getTranscript(sessionId)
+                            }
+                    },
+                    backgroundScope,
+                )
+            val id = state.selectionId!!
+            state.openFocus()
+            val rows = state.transcripts.getValue(id)
+
+            refuse = true
+            state.openFocus()
+
+            assertEquals(rows, state.transcripts.getValue(id), "stale rows stay readable")
+            assertEquals("Bifrost is not answering", state.transcriptFailures[id])
+        }
+
+    @Test
+    fun `the FocusTiming line tells a failed read from an empty one`() {
+        assertEquals(
+            "session.history 0 rows in 7 ms",
+            transcriptTimingLine(TranscriptResult.Read(emptyList()), 7),
+        )
+        assertEquals(
+            "session.history failed in 2 ms: Bifrost is not answering",
+            transcriptTimingLine(TranscriptResult.Failed("Bifrost is not answering"), 2),
+        )
     }
 }

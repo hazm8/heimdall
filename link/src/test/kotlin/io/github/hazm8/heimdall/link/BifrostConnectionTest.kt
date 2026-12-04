@@ -128,6 +128,17 @@ class BifrostConnectionTest : HermesGatewayContract() {
         }
 
     @Test
+    fun `a refused transcript read carries the PC's reason, not an empty Transcript`() =
+        runTest {
+            server.shutdown()
+            server = serve(FakeHermes(historyRefusal = "not_found"))
+
+            val result = BifrostConnection(server.url("/").toString(), DEVICE_TOKEN).getTranscript("s-1")
+
+            assertEquals(TranscriptResult.Failed("not_found"), result)
+        }
+
+    @Test
     fun `the Device answers server requests before it asks for anything`() =
         runTest {
             gateway().listStoredSessions()

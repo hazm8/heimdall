@@ -24,6 +24,8 @@ internal class FakeHermes(
     private val promptRefusal: String? = null,
     /** Refuse `projects.tree` the way an older Bifrost without the method would. */
     private val refuseProjects: Boolean = false,
+    /** Refuse `session.history` with this reason, the way Bifrost does when the link is gone. */
+    private val historyRefusal: String? = null,
 ) : WebSocketListener() {
     private val cast =
         listOf(
@@ -107,7 +109,7 @@ internal class FakeHermes(
                     ->
                     buildJsonObject { put("server_requests", buildJsonArray { add(JsonPrimitive("approval")) }) }
                 },
-            "session.history" to { session, _ -> talkingTo(session) { history(it) } },
+            "session.history" to { session, _ -> historyOf(session) },
             "session.resume" to
                 { session, _ ->
                     talkingTo(session) { row ->
@@ -206,6 +208,14 @@ internal class FakeHermes(
             put("label", JsonPrimitive(label))
             put("isNoProject", JsonPrimitive(noProject))
             put("sessionIds", buildJsonArray { sessionIds.forEach { add(JsonPrimitive(it)) } })
+        }
+
+    /** The `session.history` answer, or the refusal Bifrost sends when the read cannot happen. */
+    private fun historyOf(session: Row?): Any =
+        if (historyRefusal != null) {
+            Refused(historyRefusal)
+        } else {
+            talkingTo(session) { history(it) }
         }
 
     private fun history(session: Row): JsonObject =

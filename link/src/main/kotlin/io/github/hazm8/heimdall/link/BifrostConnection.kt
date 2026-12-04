@@ -1,6 +1,5 @@
 package io.github.hazm8.heimdall.link
 
-import io.github.hazm8.heimdall.core.AgentMessage
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
 import io.github.hazm8.heimdall.link.protocol.ApprovalRespondResult
@@ -236,17 +235,19 @@ class BifrostConnection private constructor(
             )
         }
 
-    override suspend fun getTranscript(sessionId: String): List<AgentMessage> =
+    override suspend fun getTranscript(sessionId: String): TranscriptResult =
         withContext(Dispatchers.IO) {
             val history =
                 try {
                     decode<SessionHistoryResult>(
                         call(GatewayMethod.SessionHistory, stringParams("session_id" to sessionId)),
                     )
-                } catch (_: GatewayFailure) {
-                    return@withContext emptyList()
+                } catch (failure: GatewayFailure) {
+                    // The read did not happen. An empty list here would claim the Session
+                    // has no messages, which is the bug in issue #58.
+                    return@withContext TranscriptResult.Failed(failure.message ?: NOT_CONNECTED_REASON)
                 }
-            history.messages.mapIndexed { index, row -> row.toAgentMessage(index) }
+            TranscriptResult.Read(history.messages.mapIndexed { index, row -> row.toAgentMessage(index) })
         }
 
     override suspend fun sendPrompt(
