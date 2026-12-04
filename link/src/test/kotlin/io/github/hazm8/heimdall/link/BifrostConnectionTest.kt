@@ -52,17 +52,14 @@ class BifrostConnectionTest : HermesGatewayContract() {
     override fun gateway(): HermesGateway = BifrostConnection(server.url("/").toString(), DEVICE_TOKEN)
 
     /** A fresh Bifrost serving [hermes], for a test that needs the suite's usual cast changed. */
-    private fun serve(
-        hermes: FakeHermes,
-        port: Int = 0,
-    ): MockWebServer =
+    private fun serve(hermes: FakeHermes): MockWebServer =
         MockWebServer().apply {
             dispatcher =
                 object : Dispatcher() {
                     override fun dispatch(request: RecordedRequest): MockResponse =
                         MockResponse().withWebSocketUpgrade(hermes)
                 }
-            start(port)
+            start()
         }
 
     @Test
@@ -173,20 +170,46 @@ class BifrostConnectionTest : HermesGatewayContract() {
             assertTrue(connection.listStoredSessions().isNotEmpty(), "the new socket carries calls again")
         }
 
-    /** A dead socket that never reported a close: the server vanishes under it. */
+    /** A socket that dies without a close frame puts the link into the dial loop. */
     @Test
-    fun `a failed socket is replaced when Bifrost comes back`() =
+    fun `a failed socket starts the dial loop`() =
         runBlocking {
             val connection = reconnecting(server)
-            val port = server.port
             connection.listStoredSessions()
 
             server.shutdown()
+
             withTimeout(AWAIT_MS) { connection.connection.first { it is ConnectionState.Reconnecting } }
+            // Bifrost is gone, so the ladder keeps trying; only a live Bifrost ends it.
+            delay(WAIT_MS * 2)
+            assertTrue(connection.connection.value is ConnectionState.Reconnecting)
+        }
 
-            server = serve(hermes, port)
+    /** A dial Bifrost refuses is retried on the ladder, and a later one gets through. */
+    @Test
+    fun `a refused dial is retried until Bifrost answers`() =
+        runBlocking {
+            var refusing = false
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        if (refusing) {
+                            MockResponse().setResponseCode(503)
+                        } else {
+                            MockResponse().withWebSocketUpgrade(hermes)
+                        }
+                }
+            val connection = reconnecting(server)
+            connection.listStoredSessions()
+
+            refusing = true
+            hermes.closeSocket()
+            withTimeout(AWAIT_MS) {
+                connection.connection.first { it is ConnectionState.Reconnecting && it.attempt >= 2 }
+            }
+
+            refusing = false
             withTimeout(AWAIT_MS) { connection.connection.first { it is ConnectionState.Connected } }
-
             assertTrue(connection.listStoredSessions().isNotEmpty())
         }
 
