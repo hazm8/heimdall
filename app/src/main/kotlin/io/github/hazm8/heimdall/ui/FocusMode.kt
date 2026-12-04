@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -81,17 +82,24 @@ private fun Transcript(
     session: Session,
 ) {
     val messages = state.transcripts[session.id].orEmpty()
+    val waiting = session.isWaitingOnApproval()
     val listState = rememberLazyListState()
-    // Catch up, don't scroll: the view opens on the newest row. The index is driven by the
-    // data itself — messages.size plus the Approval row — because layoutInfo's item count
-    // is still 0 on first arrival and relying on it landed the view at the top. Only the
-    // first arrival jumps, so reading back through a live Session is not yanked to the
-    // bottom.
+    // The view follows the newest row when it is already there, so a Prompt sent from the
+    // Deck shows up as soon as the write is acknowledged. It only follows while the user
+    // is at the bottom: reading back through a live Session must never be yanked down.
+    // `following` is driven by the user's own scrolling, never by rows arriving — an
+    // append must not be mistaken for scrolling away from the end.
     var landed by remember(session.id) { mutableStateOf(false) }
-    val lastIndex = transcriptLastIndex(messages.size, session.isWaitingOnApproval())
-    LaunchedEffect(lastIndex) {
-        if (landed || lastIndex == 0) return@LaunchedEffect
-        listState.scrollToItem(lastIndex - 1)
+    var following by remember(session.id) { mutableStateOf(true) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (!scrolling) following = !listState.canScrollForward
+        }
+    }
+    val lastIndex = transcriptLastIndex(messages.size, waiting)
+    LaunchedEffect(session.id, messages.size, waiting) {
+        val target = transcriptFollowIndex(landed, following, lastIndex) ?: return@LaunchedEffect
+        listState.scrollToItem(target)
         landed = true
     }
     LazyColumn(
@@ -117,6 +125,18 @@ internal fun transcriptLastIndex(
     messageCount: Int,
     waitingOnApproval: Boolean,
 ): Int = messageCount + if (waitingOnApproval) 1 else 0
+
+/**
+ * The list index to scroll to when the Transcript changes, or null to leave the view where
+ * it is. The first arrival always lands on the newest row; after that the view follows new
+ * rows only while [following], i.e. while the user is at the bottom. A user who scrolled
+ * back keeps their place.
+ */
+internal fun transcriptFollowIndex(
+    landed: Boolean,
+    following: Boolean,
+    lastIndex: Int,
+): Int? = if (lastIndex == 0 || (landed && !following)) null else lastIndex - 1
 
 /**
  * One Transcript row. Speech reads as speech: a role stub above the text, the agent named
