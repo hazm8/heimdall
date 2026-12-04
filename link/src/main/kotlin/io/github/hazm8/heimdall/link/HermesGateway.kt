@@ -3,6 +3,7 @@ package io.github.hazm8.heimdall.link
 import io.github.hazm8.heimdall.core.AgentMessage
 import io.github.hazm8.heimdall.core.PendingApproval
 import io.github.hazm8.heimdall.core.Session
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The connection to Hermes, as the UI needs it.
@@ -19,6 +20,21 @@ import io.github.hazm8.heimdall.core.Session
  * Every adapter must pass `HermesGatewayContract`. See ARCHITECTURE.md:link.
  */
 interface HermesGateway {
+    /**
+     * What the link is doing, so the screens can say so: Connecting on the first
+     * dial, Connected once the socket is up, Reconnecting while a lost socket is
+     * replaced, NotConnected when it never came up or the Device was revoked.
+     *
+     * The adapter owns the socket, and therefore owns this story; the UI never
+     * guesses from a failed call whether the link is alive.
+     */
+    val connection: StateFlow<ConnectionState>
+
+    /**
+     * Dial now, resetting the backoff. The user's "Try now"; harmless while Connected.
+     */
+    fun tryNow()
+
     /** The Sessions still open to work: Idle, Working or Waiting. */
     suspend fun listLiveSessions(): List<Session>
 

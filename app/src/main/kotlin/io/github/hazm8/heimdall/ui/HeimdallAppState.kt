@@ -10,6 +10,7 @@ import io.github.hazm8.heimdall.core.Screen
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
 import io.github.hazm8.heimdall.core.dashboardOrder
+import io.github.hazm8.heimdall.link.ConnectionState
 import io.github.hazm8.heimdall.link.HermesGateway
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -32,6 +33,11 @@ class HeimdallAppState(
     val deviceName: String = "",
     /** What that device may do ("operator"), also shown in the top bar. */
     val role: String = "",
+    /**
+     * Called once when Bifrost refuses this Device for good: the app returns to Setup.
+     * Revocation is not a disconnect to ride out, so it is not a link state.
+     */
+    private val onRevoked: () -> Unit = {},
 ) {
     var sessions by mutableStateOf<List<Session>>(emptyList())
         private set
@@ -47,15 +53,39 @@ class HeimdallAppState(
         private set
 
     /**
-     * False until the first listing answers: the Dashboard shows "Connecting" rather
-     * than an empty, convincing-looking list. A failed load leaves [connectionError]
-     * set, which the top screen turns into a "not answering" panel with Retry.
+     * What the link to Bifrost is doing, mirrored from [HermesGateway.connection].
+     * The screens read this and nothing else: they never guess from a failed call
+     * whether the socket is alive.
      */
-    var connected by mutableStateOf(false)
+    var connection by mutableStateOf<ConnectionState>(ConnectionState.Connecting)
         private set
 
-    var connectionError by mutableStateOf<String?>(null)
-        private set
+    /** True only while the socket is up: while it is down, a call is refused, not queued. */
+    val connected: Boolean
+        get() = connection is ConnectionState.Connected
+
+    /** What the top screen shows, ready to branch on. */
+    val topScreenMode: TopScreenMode
+        get() =
+            when (connection) {
+                ConnectionState.Connecting -> TopScreenMode.Connecting
+                ConnectionState.Connected -> TopScreenMode.Live
+                is ConnectionState.Reconnecting -> TopScreenMode.Reconnecting
+                is ConnectionState.NotConnected -> TopScreenMode.NotConnected
+            }
+
+    /** What the top screen says about a link that is not up, in the user's words. */
+    val linkProblem: String?
+        get() =
+            when (val link = connection) {
+                is ConnectionState.Reconnecting -> "Reconnecting to Bifrost… try ${link.attempt}"
+                is ConnectionState.NotConnected ->
+                    when (val reason = link.reason) {
+                        is ConnectionState.NotConnected.Reason.Unreachable -> reason.detail
+                        ConnectionState.NotConnected.Reason.Revoked -> REVOKED_NOTICE
+                    }
+                else -> null
+            }
 
     /**
      * The last call the PC refused, per Session, until that Session's next success.
@@ -89,8 +119,32 @@ class HeimdallAppState(
             }
     }
 
+    /** The collector that mirrors the link; cancelled once a revoked Device leaves for Setup. */
+    private var linkJob: Job? = null
+
     init {
+        linkJob = scope.launch { gateway.connection.collect { next -> onConnection(next) } }
         load()
+    }
+
+    /**
+     * Follow the link, which owns the socket and therefore the truth.
+     *
+     * Revocation leaves for Setup: it cannot be retried. A reconnect re-lists — the
+     * cache is stale by exactly the outage — and re-reads the Transcript that is on
+     * screen, while keeping everything else the user was looking at.
+     */
+    private fun onConnection(next: ConnectionState) {
+        val previous = connection
+        connection = next
+        if (next is ConnectionState.NotConnected && next.reason == ConnectionState.NotConnected.Reason.Revoked) {
+            linkJob?.cancel()
+            onRevoked()
+            return
+        }
+        if (next !is ConnectionState.Connected || previous is ConnectionState.Connected) return
+        load()
+        if (screen == Screen.Focus) selectionId?.let { loadTranscript(it) }
     }
 
     /** The one re-list loop, kept so a second call cannot start a second clock. */
@@ -110,7 +164,7 @@ class HeimdallAppState(
             scope.launch {
                 while (true) {
                     delay(REFRESH_INTERVAL_MS)
-                    if (connected) load(quiet = true)
+                    if (connected) load()
                 }
             }
     }
@@ -118,37 +172,35 @@ class HeimdallAppState(
     private var loading = false
 
     /**
-     * List once. The first listing decides whether the Dashboard is Connected and opens the
-     * change subscription; a later one is a background tick, and [quiet] keeps a transient
-     * failure from replacing a good list with an error panel.
+     * List once. A successful listing replaces the cache — on a reconnect that is what
+     * drops finished Sessions and brings the new ones in — and keeps the Selection
+     * where it was unless its Session is gone. A failed listing changes nothing: the
+     * link state says what happened, and stale Sessions stay readable while it is down.
      */
-    private fun load(quiet: Boolean = false) {
+    private fun load() {
         if (loading) return
         loading = true
         scope.launch {
             runCatching { gateway.listStoredSessions() }
                 .onSuccess { listed ->
                     sessions = listed
-                    if (selectionId == null) selectionId = listed.firstOrNull()?.id
-                    connectionError = null
-                    connected = true
+                    if (selectionId == null || listed.none { it.id == selectionId }) {
+                        selectionId = listed.firstOrNull()?.id
+                    }
                     if (!subscribed) {
                         subscribed = true
                         gateway.subscribeToChanges { changed -> onSessionChanged(changed) }
                     }
-                }.onFailure { failure ->
-                    if (!quiet) connectionError = failure.message ?: "Bifrost did not answer"
                 }
             loading = false
         }
     }
 
-    /** Re-list after a failure. Does nothing while connected or while a load is in flight. */
-    fun retry() {
-        if (connected || loading) return
-        connectionError = null
-        load()
-    }
+    /**
+     * The user's "Try now": dial at once, resetting the backoff. The link reports what
+     * happens; nothing else changes, and nothing is queued.
+     */
+    fun tryNow() = gateway.tryNow()
 
     /** Every Session demanding the user's eyes. See GLOSSARY.md:Attention. */
     val attentionCount: Int
@@ -224,14 +276,32 @@ class HeimdallAppState(
 
     /** Answer the Selection's pending Approval, once. See GLOSSARY.md:Approval. */
     fun answerApproval(approve: Boolean) {
-        val session = selection() ?: return
-        val approval = session.pendingApproval ?: return
-        scope.launch {
-            val result = gateway.answerApproval(session.id, approval, approve)
-            record(session.id, Refusal.Call.Approval, success = result.success, reason = result.error)
-            loadTranscript(session.id)
+        val session = selection()
+        val approval = session?.pendingApproval
+        if (session == null || approval == null) return
+        val blocked = linkRefusal()
+        if (blocked != null) {
+            record(session.id, Refusal.Call.Approval, success = false, reason = blocked)
+        } else {
+            scope.launch {
+                val result = gateway.answerApproval(session.id, approval, approve)
+                record(session.id, Refusal.Call.Approval, success = result.success, reason = result.error)
+                loadTranscript(session.id)
+            }
         }
     }
+
+    /**
+     * Why a call that needs the link cannot be made right now; null while it is up.
+     * Nothing is queued for later: a Prompt sent minutes late into a Session that has
+     * moved on is worse than an obvious refusal (issue #37, answer 4).
+     */
+    private fun linkRefusal(): String? =
+        when (connection) {
+            is ConnectionState.Reconnecting -> "Reconnecting — press again when the link is back"
+            is ConnectionState.NotConnected -> linkProblem
+            else -> null
+        }
 
     /** True while the Prompt field owns the Deck's focus. See GLOSSARY.md:Composing. */
     var composing by mutableStateOf(false)
@@ -245,27 +315,36 @@ class HeimdallAppState(
      * See GLOSSARY.md:Composing.
      */
     fun compose(open: Boolean) {
-        if (open && selectionId == null) return
+        if (open && (selectionId == null || !connected)) return
         composing = open
         draft = ""
     }
 
     /** Send the draft. Nothing is sent until this, and an empty draft sends nothing. */
     fun sendPrompt() {
-        val id = selectionId ?: return
+        val id = selectionId
         val prompt = draft.trim()
-        if (prompt.isEmpty()) return
-        composing = false
-        draft = ""
-        scope.launch {
-            val result = gateway.sendPrompt(id, prompt)
-            record(id, Refusal.Call.Prompt, success = result.success, reason = result.error)
-            loadTranscript(id)
+        if (id == null || prompt.isEmpty()) return
+        val blocked = linkRefusal()
+        if (blocked != null) {
+            record(id, Refusal.Call.Prompt, success = false, reason = blocked)
+        } else {
+            composing = false
+            draft = ""
+            scope.launch {
+                val result = gateway.sendPrompt(id, prompt)
+                record(id, Refusal.Call.Prompt, success = result.success, reason = result.error)
+                loadTranscript(id)
+            }
         }
     }
 
     fun interrupt() {
         val id = selectionId ?: return
+        linkRefusal()?.let { reason ->
+            record(id, Refusal.Call.Interrupt, success = false, reason = reason)
+            return
+        }
         scope.launch { gateway.interruptSession(id) }
     }
 
@@ -308,6 +387,21 @@ class HeimdallAppState(
 }
 
 /**
+ * What the top screen shows. A small, testable map from the link's story to the one
+ * screen the user is looking at: the Connecting panel, the Reconnecting banner over
+ * a dimmed Dashboard or Focus Mode, the Not connected panel, or the live screen.
+ */
+enum class TopScreenMode {
+    Connecting,
+    Reconnecting,
+    NotConnected,
+    Live,
+}
+
+/** The one wording for a revoked Device, in the app and on the Setup screen. */
+const val REVOKED_NOTICE = "This device was revoked"
+
+/**
  * A call the PC refused, kept against its Session until that Session's next call
  * succeeds. See GLOSSARY.md:Refusal.
  */
@@ -324,6 +418,7 @@ data class Refusal(
     ) {
         Prompt("prompt.submit", "Prompt refused"),
         Approval("approval.respond", "Approval refused"),
+        Interrupt("session.interrupt", "Interrupt refused"),
     }
 }
 

@@ -37,6 +37,7 @@ import io.github.hazm8.heimdall.link.BifrostConnection
 import io.github.hazm8.heimdall.link.Pairing
 import io.github.hazm8.heimdall.ui.ActionDeck
 import io.github.hazm8.heimdall.ui.HeimdallAppState
+import io.github.hazm8.heimdall.ui.REVOKED_NOTICE
 import io.github.hazm8.heimdall.ui.SetupDeck
 import io.github.hazm8.heimdall.ui.SetupScreen
 import io.github.hazm8.heimdall.ui.SetupState
@@ -67,7 +68,7 @@ class MainActivity : ComponentActivity() {
         // The DecorView does not exist yet in onCreate; insetsController would NPE.
         window.decorView.post { goFullScreen() }
         val credentials = DeviceCredentials(this)
-        credentials.load()?.let { connect(it) } ?: startSetup(credentials, credentials.loadError)
+        credentials.load()?.let { connect(it, credentials) } ?: startSetup(credentials, credentials.loadError)
         setContent {
             // Always enabled: the system back gesture never leaves the app, it only steps
             // back from Focus Mode. Exiting is the user's business, not a stray press.
@@ -110,11 +111,23 @@ class MainActivity : ComponentActivity() {
     ) {
         val stored = DeviceCredentials.Stored(paired.endpoint, paired.token, paired.name, paired.role)
         credentials.save(stored)
-        connect(stored)
+        connect(stored, credentials)
+    }
+
+    /**
+     * Bifrost refuses this Device for good. A revoked token is useless, so it goes:
+     * pairing again is the only way back, and the Setup screen says why.
+     */
+    private fun onRevoked(credentials: DeviceCredentials) {
+        credentials.clear()
+        startSetup(credentials, REVOKED_NOTICE)
     }
 
     /** The real gateway: one WebSocket to Bifrost, this device's token in the header. */
-    private fun connect(stored: DeviceCredentials.Stored) {
+    private fun connect(
+        stored: DeviceCredentials.Stored,
+        credentials: DeviceCredentials,
+    ) {
         setup = null
         val live =
             HeimdallAppState(
@@ -122,6 +135,7 @@ class MainActivity : ComponentActivity() {
                 scope = scope,
                 deviceName = stored.name,
                 role = stored.role,
+                onRevoked = { onRevoked(credentials) },
             )
         state = live
         // The app re-lists on a clock: Hermes announces a raised Approval to an attached

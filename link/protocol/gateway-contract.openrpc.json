@@ -43,6 +43,24 @@
    }
   },
   {
+   "name": "projects.tree",
+   "summary": "Project \u2192 repo \u2192 lane overview with counts and a few preview sessions per project.",
+   "params": [
+    {
+     "name": "params",
+     "schema": {
+      "$ref": "#/components/schemas/ProjectsTreeParams"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/ProjectsTreeResult"
+    }
+   }
+  },
+  {
    "name": "prompt.submit",
    "summary": "Send a user turn to a live session; busy sessions queue / steer / redirect instead of refusing.",
    "params": [
@@ -2058,6 +2076,553 @@
      "name"
     ],
     "title": "ProjectRef",
+    "type": "object"
+   },
+   "ProjectTreeLane": {
+    "additionalProperties": false,
+    "description": "One branch / worktree / kanban lane inside a repo; ``sessions`` is empty unless hydrated.",
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Path"
+     },
+     "isMain": {
+      "default": false,
+      "title": "Ismain",
+      "type": "boolean"
+     },
+     "isKanban": {
+      "default": false,
+      "title": "Iskanban",
+      "type": "boolean"
+     },
+     "isGit": {
+      "default": true,
+      "title": "Isgit",
+      "type": "boolean"
+     },
+     "sessions": {
+      "items": {
+       "$ref": "#/components/schemas/ProjectTreeSession"
+      },
+      "title": "Sessions",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "label"
+    ],
+    "title": "ProjectTreeLane",
+    "type": "object"
+   },
+   "ProjectTreeNode": {
+    "additionalProperties": false,
+    "description": "``project_tree._project_node`` \u2014 explicit, auto (git root) or the synthetic Home bucket.",
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Path"
+     },
+     "color": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Color"
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Icon"
+     },
+     "isAuto": {
+      "default": false,
+      "title": "Isauto",
+      "type": "boolean"
+     },
+     "isNoProject": {
+      "default": false,
+      "title": "Isnoproject",
+      "type": "boolean"
+     },
+     "sessionCount": {
+      "default": 0,
+      "title": "Sessioncount",
+      "type": "integer"
+     },
+     "lastActive": {
+      "default": 0.0,
+      "title": "Lastactive",
+      "type": "number"
+     },
+     "totalTokens": {
+      "default": 0,
+      "title": "Totaltokens",
+      "type": "integer"
+     },
+     "totalCostUsd": {
+      "default": 0.0,
+      "title": "Totalcostusd",
+      "type": "number"
+     },
+     "repos": {
+      "items": {
+       "$ref": "#/components/schemas/ProjectTreeRepo"
+      },
+      "title": "Repos",
+      "type": "array"
+     },
+     "previewSessions": {
+      "items": {
+       "$ref": "#/components/schemas/ProjectTreeSession"
+      },
+      "title": "Previewsessions",
+      "type": "array"
+     },
+     "sessionIds": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Sessionids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "label"
+    ],
+    "title": "ProjectTreeNode",
+    "type": "object"
+   },
+   "ProjectTreeRepo": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Path"
+     },
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/ProjectTreeLane"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "sessionCount": {
+      "default": 0,
+      "title": "Sessioncount",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "label"
+    ],
+    "title": "ProjectTreeRepo",
+    "type": "object"
+   },
+   "ProjectTreeSession": {
+    "additionalProperties": true,
+    "description": "``methods_projects._project_tree_row`` + ``project_tree.stamp_profile``: the minimal row the\nsidebar renders, stamped with the profile it belongs to.",
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Title"
+     },
+     "preview": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Preview"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Source"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Model"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Started At"
+     },
+     "ended_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Ended At"
+     },
+     "last_active": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Last Active"
+     },
+     "message_count": {
+      "default": 0,
+      "title": "Message Count",
+      "type": "integer"
+     },
+     "tool_call_count": {
+      "default": 0,
+      "title": "Tool Call Count",
+      "type": "integer"
+     },
+     "input_tokens": {
+      "default": 0,
+      "title": "Input Tokens",
+      "type": "integer"
+     },
+     "output_tokens": {
+      "default": 0,
+      "title": "Output Tokens",
+      "type": "integer"
+     },
+     "is_active": {
+      "default": false,
+      "title": "Is Active",
+      "type": "boolean"
+     },
+     "cwd": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Cwd"
+     },
+     "git_branch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Git Branch"
+     },
+     "git_repo_root": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Git Repo Root"
+     },
+     "parent_session_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Parent Session Id"
+     },
+     "pinned": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Pinned"
+     },
+     "unread": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Unread"
+     },
+     "archived": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Archived"
+     },
+     "actual_cost_usd": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Actual Cost Usd"
+     },
+     "estimated_cost_usd": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Estimated Cost Usd"
+     },
+     "handoff_platform": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Handoff Platform"
+     },
+     "handoff_state": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Handoff State"
+     },
+     "_lineage_root_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Lineage Root Id"
+     },
+     "_lineage_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Lineage Ids"
+     },
+     "continuation_kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Continuation Kind"
+     },
+     "profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Profile"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "title": "ProjectTreeSession",
+    "type": "object"
+   },
+   "ProjectsTreeResult": {
+    "additionalProperties": false,
+    "properties": {
+     "projects": {
+      "items": {
+       "$ref": "#/components/schemas/ProjectTreeNode"
+      },
+      "title": "Projects",
+      "type": "array"
+     },
+     "active_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Active Id"
+     },
+     "scoped_session_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Scoped Session Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "projects"
+    ],
+    "title": "ProjectsTreeResult",
     "type": "object"
    },
    "PromptResponseResult": {

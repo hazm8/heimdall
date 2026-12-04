@@ -3,7 +3,15 @@ package io.github.hazm8.heimdall.link
 import io.github.hazm8.heimdall.core.PendingApproval
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
+import io.github.hazm8.heimdall.link.ConnectionState.NotConnected.Reason
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -13,6 +21,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -73,6 +82,39 @@ class BifrostConnectionTest : HermesGatewayContract() {
             // Hermes's own reason reaches the caller; naming it "unknown" here would
             // hide a resume refused for some other cause (see GLOSSARY.md:Refusal).
             assertEquals("unknown session", failure?.message)
+        }
+
+    @Test
+    fun `a submit attaches first, because the gateway refuses a connection it has not seen`() =
+        runTest {
+            // No listing or resume first: the adapter has to attach inside sendPrompt, the
+            // way the Deck's first send arrives on a fresh connection.
+            val result = gateway().sendPrompt("s-1", "hello")
+
+            assertTrue(result.success, "the gateway refused the submit: ${result.error}")
+        }
+
+    @Test
+    fun `each submit names its request, because the gateway refuses an anonymous one`() =
+        runTest {
+            val gateway = gateway()
+
+            gateway.sendPrompt("s-1", "hello")
+            val first =
+                hermes.lastSubmit
+                    ?.get("submission_id")
+                    ?.jsonPrimitive
+                    ?.contentOrNull
+            gateway.sendPrompt("s-1", "again")
+            val second =
+                hermes.lastSubmit
+                    ?.get("submission_id")
+                    ?.jsonPrimitive
+                    ?.contentOrNull
+
+            assertFalse(first.isNullOrBlank(), "the gateway answers a submit with no submission_id: invalid_params")
+            assertFalse(second.isNullOrBlank(), "the gateway answers a submit with no submission_id: invalid_params")
+            assertNotEquals(first, second, "two submits are two admissions, not one")
         }
 
     @Test
@@ -246,6 +288,182 @@ class BifrostConnectionTest : HermesGatewayContract() {
         return reached.get(CALLBACK_SECONDS, TimeUnit.SECONDS)
     }
 
+    @Test
+    fun `a Session carries the Project projects tree places it in`() =
+        runTest {
+            val projects = gateway().listStoredSessions().map { it.project }
+
+            // s-3 is in the tree's Home bucket, which is not a Project: it stays ungrouped.
+            assertEquals(listOf("Bambi", "Bambi", null), projects)
+        }
+
+    @Test
+    fun `a refused projects tree still lists every Session`() =
+        runTest {
+            val gateway = BifrostConnection(server.url("/").toString(), DEVICE_TOKEN)
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        MockResponse().withWebSocketUpgrade(FakeHermes(refuseProjects = true))
+                }
+
+            val stored = gateway.listStoredSessions()
+
+            assertEquals(3, stored.size, "grouping is a nicety; the listing must survive without it")
+            assertTrue(stored.all { it.project == null })
+        }
+
+    /**
+     * The socket is replaceable: what Bifrost closes is discarded, and the next dial
+     * is a new upgrade on the same stored endpoint — never a frame into the old socket.
+     */
+    @Test
+    fun `a socket Bifrost closes is discarded and replaced by a new one`() =
+        runBlocking {
+            val connection = reconnecting(server)
+            connection.listStoredSessions()
+            assertEquals(1, server.requestCount)
+
+            hermes.closeSocket()
+
+            withTimeout(AWAIT_MS) { connection.connection.first { it is ConnectionState.Reconnecting } }
+            withTimeout(AWAIT_MS) { connection.connection.first { it is ConnectionState.Connected } }
+
+            assertEquals(2, server.requestCount, "the replacement must be a new upgrade")
+            assertTrue(connection.listStoredSessions().isNotEmpty(), "the new socket carries calls again")
+        }
+
+    /** A socket that dies without a close frame puts the link into the dial loop. */
+    @Test
+    fun `a failed socket starts the dial loop`() =
+        runBlocking {
+            val connection = reconnecting(server)
+            connection.listStoredSessions()
+
+            server.shutdown()
+
+            withTimeout(AWAIT_MS) { connection.connection.first { it is ConnectionState.Reconnecting } }
+            // Bifrost is gone, so the ladder keeps trying; only a live Bifrost ends it.
+            delay(WAIT_MS * 2)
+            assertTrue(connection.connection.value is ConnectionState.Reconnecting)
+        }
+
+    /** A dial Bifrost refuses is retried on the ladder, and a later one gets through. */
+    @Test
+    fun `a refused dial is retried until Bifrost answers`() =
+        runBlocking {
+            var refusing = false
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        if (refusing) {
+                            MockResponse().setResponseCode(503)
+                        } else {
+                            MockResponse().withWebSocketUpgrade(hermes)
+                        }
+                }
+            val connection = reconnecting(server)
+            connection.listStoredSessions()
+
+            refusing = true
+            hermes.closeSocket()
+            withTimeout(AWAIT_MS) {
+                connection.connection.first { it is ConnectionState.Reconnecting && it.attempt >= 2 }
+            }
+
+            refusing = false
+            withTimeout(AWAIT_MS) { connection.connection.first { it is ConnectionState.Connected } }
+            assertTrue(connection.listStoredSessions().isNotEmpty())
+        }
+
+    /** A call made while the link is down must not go into the dead socket. */
+    @Test
+    fun `a call made while the link is down waits for the replacing socket`() =
+        runBlocking {
+            val connection = reconnecting(server)
+            connection.listStoredSessions()
+
+            hermes.closeSocket()
+            withTimeout(AWAIT_MS) { connection.connection.first { it is ConnectionState.Reconnecting } }
+
+            assertTrue(connection.listStoredSessions().isNotEmpty())
+            assertEquals(2, server.requestCount)
+        }
+
+    /** A revoked Device is refused at the upgrade: no retry, and the app goes to Setup. */
+    @Test
+    fun `a 401 at the upgrade is NotConnected for good`() =
+        runBlocking {
+            server.shutdown()
+            server =
+                MockWebServer().apply {
+                    dispatcher =
+                        object : Dispatcher() {
+                            override fun dispatch(request: RecordedRequest): MockResponse =
+                                MockResponse().setResponseCode(401)
+                        }
+                    start()
+                }
+            val connection = reconnecting(server)
+
+            assertNotNull(runCatching { connection.listStoredSessions() }.exceptionOrNull())
+            assertEquals(ConnectionState.NotConnected(Reason.Revoked), connection.connection.value)
+
+            delay(REVOKED_SETTLE_MS)
+            assertEquals(1, server.requestCount, "a revoked Device must not be retried")
+        }
+
+    /** Bifrost can also revoke by closing the live socket with that reason. */
+    @Test
+    fun `a socket closed as revoked is never retried`() =
+        runBlocking {
+            val connection = reconnecting(server)
+            connection.listStoredSessions()
+
+            hermes.closeSocket("this device was revoked")
+
+            withTimeout(AWAIT_MS) { connection.connection.first { it is ConnectionState.NotConnected } }
+            assertEquals(ConnectionState.NotConnected(Reason.Revoked), connection.connection.value)
+
+            delay(REVOKED_SETTLE_MS)
+            assertEquals(1, server.requestCount)
+        }
+
+    /** "Try now" is the one way out of Not connected: dial immediately, reset the ladder. */
+    @Test
+    fun `Try now dials at once from Not connected`() =
+        runBlocking {
+            var refusing = true
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        if (refusing) {
+                            MockResponse().setResponseCode(503)
+                        } else {
+                            MockResponse().withWebSocketUpgrade(hermes)
+                        }
+                }
+            val connection = reconnecting(server)
+
+            assertNotNull(runCatching { connection.listStoredSessions() }.exceptionOrNull())
+            assertTrue(connection.connection.value is ConnectionState.NotConnected)
+
+            refusing = false
+            connection.tryNow()
+
+            withTimeout(AWAIT_MS) { connection.connection.first { it is ConnectionState.Connected } }
+            assertTrue(connection.listStoredSessions().isNotEmpty())
+        }
+
+    /** A connection whose waits are short enough for a test, and whose threads outlive runTest. */
+    private fun reconnecting(server: MockWebServer): BifrostConnection =
+        BifrostConnection(
+            server.url("/").toString(),
+            DEVICE_TOKEN,
+            ReconnectBackoff(jitter = { 0.0 }, ladder = longArrayOf(WAIT_MS, WAIT_MS)),
+            CoroutineScope(Dispatchers.IO),
+        )
+
     private companion object {
         const val DEVICE_TOKEN = "test-device-token"
         const val WAITING = "s-2"
@@ -254,5 +472,14 @@ class BifrostConnectionTest : HermesGatewayContract() {
 
         /** Exactly what the session authority answers `approval.respond` with. */
         val CANONICAL_APPROVAL_PARAMS = setOf("session_id", "execution_generation", "prompt_id", "choice")
+
+        /** The wait between dials in these tests; long enough to observe Reconnecting. */
+        const val WAIT_MS = 250L
+
+        /** How long a test waits for the link to report a state. */
+        const val AWAIT_MS = 10_000L
+
+        /** How long a revoked test watches for a dial that must never happen. */
+        const val REVOKED_SETTLE_MS = 400L
     }
 }

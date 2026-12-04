@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Response
@@ -14,7 +15,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 
 /**
- * The PC side of the seam for [BifrostConnectionTest]: it answers the eight allowlisted
+ * The PC side of the seam for [BifrostConnectionTest]: it answers the nine allowlisted
  * methods from a fixed cast and refuses everything else, the way Bifrost would.
  *
  * An Approval is modelled the way the *session authority* delivers it on `/api/ws`, not
@@ -29,6 +30,8 @@ internal class FakeHermes(
     private val promptRefusal: String? = null,
     /** The Approval each Session is already waiting on when it is attached. */
     private val pendingOnResume: Map<String, PendingApproval> = emptyMap(),
+    /** Refuse `projects.tree` the way an older Bifrost without the method would. */
+    private val refuseProjects: Boolean = false,
 ) : WebSocketListener() {
     private val cast =
         listOf(
@@ -45,6 +48,14 @@ internal class FakeHermes(
     /** The parameters of the last `approval.respond`, so a test can read the exact key set. */
     @Volatile
     var answered: JsonObject? = null
+        private set
+
+    /** The Sessions this Device has attached to with `session.resume`. */
+    private val attached = mutableSetOf<String>()
+
+    /** The last `prompt.submit` params, so a test can say what the wire carried. */
+    @Volatile
+    var lastSubmit: JsonObject? = null
         private set
 
     @Volatile
@@ -124,17 +135,37 @@ internal class FakeHermes(
         )
     }
 
-    /** One handler per allowlisted method; anything else is refused the way Bifrost would. */
-    private val answers: Map<String, (Row?) -> Any> =
+    /** Close the device socket the way a restarting (or revoking) Bifrost would. */
+    fun closeSocket(reason: String = "Bifrost restarting") {
+        socket?.close(1001, reason)
+    }
+
+    /**
+     * One handler per allowlisted method; anything else is refused the way Bifrost would.
+     * Each handler gets the params too, because `prompt.submit`'s admission rules read them.
+     */
+    private val answers: Map<String, (Row?, JsonObject?) -> Any> =
         mapOf(
-            "session.list" to { _ -> listing { it.stored() } },
-            "session.active_list" to { _ -> listing { it.active() } },
+            "session.list" to { _, _ -> listing { it.stored() } },
+            "session.active_list" to { _, _ -> listing { it.active() } },
             "client.capabilities" to
-                { _ -> buildJsonObject { put("server_requests", buildJsonArray { add(JsonPrimitive("approval")) }) } },
-            "session.history" to { session -> talkingTo(session) { history(it) } },
-            "session.resume" to { session -> talkingTo(session) { resumed(it) } },
-            "prompt.submit" to { session -> submitted(session) },
-            "session.interrupt" to { _ -> buildJsonObject { put("status", JsonPrimitive("interrupted")) } },
+                {
+                        _,
+                        _,
+                    ->
+                    buildJsonObject { put("server_requests", buildJsonArray { add(JsonPrimitive("approval")) }) }
+                },
+            "session.history" to { session, _ -> talkingTo(session) { history(it) } },
+            "session.resume" to
+                { session, _ ->
+                    talkingTo(session) { row ->
+                        attached += row.id
+                        resumed(row)
+                    }
+                },
+            "prompt.submit" to { session, params -> submitted(session, params) },
+            "session.interrupt" to { _, _ -> buildJsonObject { put("status", JsonPrimitive("interrupted")) } },
+            "projects.tree" to { _, _ -> projectTree() },
         )
 
     override fun onMessage(
@@ -152,7 +183,8 @@ internal class FakeHermes(
                 answered = params
                 responded(sessionId, params)
             } else {
-                answers[method]?.invoke(cast.firstOrNull { it.id == sessionId }) ?: Refused("method not allowed")
+                answers[method]?.invoke(cast.firstOrNull { it.id == sessionId }, params)
+                    ?: Refused("method not allowed")
             }
         webSocket.send(frame(request["id"], reply))
     }
@@ -189,14 +221,62 @@ internal class FakeHermes(
         reply: (Row) -> JsonObject,
     ): Any = if (session == null) Refused("unknown session") else reply(session)
 
-    private fun submitted(session: Row?): Any =
-        promptRefusal?.let { Refused(it) }
-            ?: talkingTo(session) {
+    /**
+     * `prompt.submit` admitted the way Hermes's gateway admits it
+     * (`gateway/session_controls.py:submission()`): the connection must have attached to
+     * the Session, and the call must name its request with `submission_id` (or `input_id`).
+     * Neither rule is in the published `PromptSubmitParams`, so this fake enforces them
+     * rather than trusting the contract to.
+     */
+    private fun submitted(
+        session: Row?,
+        params: JsonObject?,
+    ): Any {
+        val requestId = ((params?.get("submission_id") ?: params?.get("input_id")) as? JsonPrimitive)?.contentOrNull
+        return when {
+            promptRefusal != null -> Refused(promptRefusal)
+            session == null -> Refused("unknown session")
+            session.id !in attached -> Refused("permission_denied")
+            requestId.isNullOrBlank() -> Refused("invalid_params")
+            else -> {
+                lastSubmit = params
                 buildJsonObject {
                     put("status", JsonPrimitive("streaming"))
                     put("user_row_id", JsonPrimitive(7))
                 }
             }
+        }
+    }
+
+    /** The `projects.tree` answer: Bambi claims two Sessions, the Home bucket claims the third. */
+    private fun projectTree(): Any =
+        if (refuseProjects) {
+            Refused("method not allowed")
+        } else {
+            buildJsonObject {
+                put(
+                    "projects",
+                    buildJsonArray {
+                        add(projectNode("p-bambi", "Bambi", listOf("s-1", "s-2")))
+                        add(projectNode("home", "Home", listOf("s-3"), noProject = true))
+                    },
+                )
+            }
+        }
+
+    /** One `projects.tree` node: a Project label and the Sessions it claims. */
+    private fun projectNode(
+        id: String,
+        label: String,
+        sessionIds: List<String>,
+        noProject: Boolean = false,
+    ): JsonObject =
+        buildJsonObject {
+            put("id", JsonPrimitive(id))
+            put("label", JsonPrimitive(label))
+            put("isNoProject", JsonPrimitive(noProject))
+            put("sessionIds", buildJsonArray { sessionIds.forEach { add(JsonPrimitive(it)) } })
+        }
 
     private fun history(session: Row): JsonObject =
         buildJsonObject {

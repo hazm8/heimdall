@@ -29,7 +29,7 @@ data class Session(
     val parentId: String? = null,
     /** The Approval this Session is waiting on, if any. Hermes may queue several; we show the oldest. */
     val pendingApproval: PendingApproval? = null,
-    /** The Project this Session belongs to, as Hermes reports it. Null until Hermes says. */
+    /** The Project this Session belongs to, as `projects.tree` places it. Null when no Project claims it. */
     val project: String? = null,
     /** The Hermes Profile running this Session; the Transcript stub names the agent by it. */
     val profile: String = "default",

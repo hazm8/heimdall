@@ -11,6 +11,12 @@ class FakeGatewayTest : HermesGatewayContract() {
     override fun gateway(): HermesGateway = FakeGateway(now = { CURRENT_TIME })
 
     @Test
+    fun `the mock link is always Connected`() =
+        runTest {
+            assertEquals(ConnectionState.Connected, gateway().connection.value)
+        }
+
+    @Test
     fun `seeded Sessions show every status`() =
         runTest {
             val statuses = gateway().listStoredSessions().map { it.status }.toSet()

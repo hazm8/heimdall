@@ -106,6 +106,10 @@ _Avoid_: toolbar, quick actions, bottom bar
 The state where the Prompt field on the Action Deck holds focus and the Thor's keyboard is up; the top screen still scrolls to touch, but its D-pad does nothing.
 _Avoid_: typing mode, edit mode, input mode
 
+**Connection State**:
+What the link to Bifrost is doing: Connecting, Connected, Reconnecting or NotConnected. The top screen shows it; a revoked Device is NotConnected for good and returns to Setup.
+_Avoid_: status (for the link), online, offline
+
 ## Security
 
 **Device**:

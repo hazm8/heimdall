@@ -23,20 +23,25 @@ internal fun liveStatus(wire: String): SessionStatus =
 
 /**
  * A stored Session, with the live row tracking it, any status this connection already
- * decided, and the Approval Hermes is waiting on it for.
+ * decided, the Approval Hermes is waiting on it for, and the Project `projects.tree`
+ * places it in.
  *
  * A pending Approval outranks both: it is the only thing that makes an answer possible,
  * and `session.active_list` reports the Session as `waiting` while it pends without ever
  * naming the request. See [BifrostConnection] for where that Approval comes from.
  *
- * shortcut: `session.list` carries no Project, parent or Profile, so those stay empty
- * until Bifrost exposes the live tree, and a stored Session with no live row reads as
- * Idle rather than Done.
+ * `session.list` carries no Project, parent or Profile: the Project comes from the tree
+ * Bifrost was asked for alongside the listing, and a Session the tree does not claim keeps
+ * [project] null (the Dashboard's "No Project" group).
+ *
+ * shortcut: parent and Profile stay empty until Bifrost exposes the live tree, and a
+ * stored Session with no live row reads as Idle rather than Done.
  */
 internal fun SessionListRow.toSession(
     active: SessionActiveItem?,
     decided: SessionStatus?,
     pendingApproval: PendingApproval? = null,
+    project: String?,
 ): Session {
     val status =
         when {
@@ -51,7 +56,7 @@ internal fun SessionListRow.toSession(
         preview = preview.ifBlank { null },
         lastActiveAt = (active?.lastActive ?: startedAt).toLong(),
         pendingApproval = pendingApproval,
-        project = null,
+        project = project,
         profile = "default",
         demandsAttention = status.demandsAttention,
     )
