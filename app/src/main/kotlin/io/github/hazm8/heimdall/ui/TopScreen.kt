@@ -176,6 +176,7 @@ private fun Dashboard(
             }
             SessionPanel(
                 session = session,
+                refusal = state.refusals[session.id],
                 selected = session.id == state.selectionId,
                 indented = session.parentId != null,
                 onSelect = { state.select(session.id) },
@@ -202,6 +203,7 @@ private fun ProjectHeader(project: String) {
 @Composable
 private fun SessionPanel(
     session: Session,
+    refusal: Refusal?,
     selected: Boolean,
     indented: Boolean,
     onSelect: () -> Unit,
@@ -227,12 +229,15 @@ private fun SessionPanel(
                 },
     ) {
         Box(Modifier.width(4.dp).fillMaxHeight().background(statusColor))
-        PanelBody(session)
+        PanelBody(session, refusal)
     }
 }
 
 @Composable
-private fun PanelBody(session: Session) {
+private fun PanelBody(
+    session: Session,
+    refusal: Refusal?,
+) {
     Column(Modifier.padding(HeimdallSpacing.Md).fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -256,6 +261,30 @@ private fun PanelBody(session: Session) {
             color = HeimdallTokens.Mist,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+        if (refusal != null) RefusalNote(refusal, Modifier.padding(top = HeimdallSpacing.Sm))
+    }
+}
+
+/**
+ * The PC's refusal, in the same voice as the "Not connected" panel: what the user
+ * asked for, then the PC's own reason, then what it means for this Session.
+ */
+@Composable
+internal fun RefusalNote(
+    refusal: Refusal,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(HeimdallSpacing.Xs),
+    ) {
+        Text(text = refusal.call.title, style = HeimdallTokens.Title, color = HeimdallTokens.Error)
+        Text(text = refusal.reason, style = HeimdallTokens.Body, color = HeimdallTokens.Mist)
+        Text(
+            text = "${refusal.call.method} was refused. This note clears when the Session's next call succeeds.",
+            style = HeimdallTokens.Label,
+            color = HeimdallTokens.Dim,
         )
     }
 }

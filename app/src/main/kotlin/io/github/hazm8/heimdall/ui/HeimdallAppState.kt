@@ -57,6 +57,14 @@ class HeimdallAppState(
     var connectionError by mutableStateOf<String?>(null)
         private set
 
+    /**
+     * The last call the PC refused, per Session, until that Session's next success.
+     * The top screen shows it beside the Session: a refused Prompt or Approval must
+     * never look like a dead button. See GLOSSARY.md:Refusal.
+     */
+    var refusals by mutableStateOf<Map<String, Refusal>>(emptyMap())
+        private set
+
     private var subscribed = false
 
     /** One movement of the Selection, wherever it comes from. */
@@ -214,7 +222,8 @@ class HeimdallAppState(
         composing = false
         draft = ""
         scope.launch {
-            gateway.sendPrompt(id, prompt)
+            val result = gateway.sendPrompt(id, prompt)
+            record(id, Refusal.Call.Prompt, success = result.success, reason = result.error)
             loadTranscript(id)
         }
     }
@@ -228,9 +237,30 @@ class HeimdallAppState(
         val session = selection() ?: return
         val approvalId = session.approvalId ?: return
         scope.launch {
-            gateway.answerApproval(session.id, approvalId, approve)
+            val result = gateway.answerApproval(session.id, approvalId, approve)
+            record(session.id, Refusal.Call.Approval, success = result.success, reason = result.error)
             loadTranscript(session.id)
         }
+    }
+
+    /**
+     * Keep one call's outcome against its Session: a refusal replaces the last one and
+     * shows until the next call to that Session succeeds, which clears it.
+     */
+    private fun record(
+        sessionId: String,
+        call: Refusal.Call,
+        success: Boolean,
+        reason: String?,
+    ) {
+        if (success) {
+            if (refusals.containsKey(sessionId)) refusals = refusals - sessionId
+            return
+        }
+        val refusal = Refusal(call, reason?.takeIf { it.isNotBlank() } ?: NO_REASON_GIVEN)
+        refusals = refusals + (sessionId to refusal)
+        // Greppable on the Thor: the call and the PC's reason only, never Session content.
+        Log.w(REFUSAL_TAG, "${call.method} refused: ${refusal.reason}")
     }
 
     private fun loadTranscript(sessionId: String) {
@@ -250,6 +280,32 @@ class HeimdallAppState(
         sessions = sessions.map { if (it.id == changed.id) changed else it }
     }
 }
+
+/**
+ * A call the PC refused, kept against its Session until that Session's next call
+ * succeeds. See GLOSSARY.md:Refusal.
+ */
+data class Refusal(
+    /** What the user asked for. */
+    val call: Call,
+    /** The PC's own reason, verbatim: never a paraphrase, never a friendlier default. */
+    val reason: String,
+) {
+    /** The calls a Refusal can be about, named as the wire names them. */
+    enum class Call(
+        val method: String,
+        val title: String,
+    ) {
+        Prompt("prompt.submit", "Prompt refused"),
+        Approval("approval.respond", "Approval refused"),
+    }
+}
+
+/** What the panel says when a failed result carried no reason at all. */
+internal const val NO_REASON_GIVEN = "The PC gave no reason."
+
+/** Grep this tag on the Thor for refused calls. */
+private const val REFUSAL_TAG = "Heimdall.Gateway"
 
 /** True when the Selection can be interrupted: only Working work can be stopped. */
 fun Session.canInterrupt(): Boolean = status == SessionStatus.Working

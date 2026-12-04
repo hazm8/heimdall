@@ -18,7 +18,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -101,7 +100,10 @@ class BifrostConnection(
                         call(GatewayMethod.SessionResume, stringParams("session_id" to sessionId)),
                     )
                 } catch (failure: GatewayFailure) {
-                    throw IllegalArgumentException("Unknown Session: $sessionId", failure)
+                    // Hermes's own reason, not a guess: only the id it does not know is
+                    // "unknown", and saying that for, say, a Session already live would
+                    // invent a cause (see GLOSSARY.md:Refusal).
+                    throw IllegalArgumentException(failure.message, failure)
                 }
             record(resumed.toSession(sessionId, SessionStatus.Working))
         }
@@ -141,7 +143,7 @@ class BifrostConnection(
             } catch (failure: GatewayFailure) {
                 PromptResult(success = false, error = failure.message)
             } catch (failure: IllegalArgumentException) {
-                // resumeSession's unknown-id answer: nothing to prompt.
+                // resumeSession's refusal: Hermes's reason, carried through as it came.
                 PromptResult(success = false, error = failure.message)
             }
         }
@@ -232,13 +234,22 @@ class BifrostConnection(
         if (error == null) {
             reply.complete(frame["result"] ?: JsonNull)
         } else {
-            reply.completeExceptionally(
-                GatewayFailure(
-                    error["message"]?.jsonPrimitive?.content ?: "Hermes refused the call",
-                ),
-            )
+            reply.completeExceptionally(GatewayFailure(refusalReason(error)))
         }
     }
+
+    /**
+     * What the PC said, in its own words. Bifrost files ADR-0003's refusal under
+     * `data.reason`; Hermes puts its reason in `message`. Either is shown as it arrived:
+     * a friendlier paraphrase would hide which rule turned the call away.
+     */
+    private fun refusalReason(error: JsonObject): String {
+        val data = error["data"] as? JsonObject
+        return data.text("reason") ?: error.text("message") ?: "Hermes refused the call"
+    }
+
+    private fun JsonObject?.text(key: String): String? =
+        (this?.get(key) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.takeIf { it.isNotBlank() }
 
     private inline fun <reified T> decode(result: JsonElement): T = json.decodeFromString(result.toString())
 

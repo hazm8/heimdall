@@ -27,7 +27,8 @@ interface HermesGateway {
     /**
      * Mark a stored Session Working and attach to its live feed.
      *
-     * @throws IllegalArgumentException when Hermes does not know the id.
+     * @throws IllegalArgumentException when Hermes refuses the resume; the message is
+     * Hermes's own reason (an id it does not know answers `not_found`).
      */
     suspend fun resumeSession(sessionId: String): Session
 

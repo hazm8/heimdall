@@ -3,8 +3,10 @@ package io.github.hazm8.heimdall.ui
 import io.github.hazm8.heimdall.core.AgentMessage
 import io.github.hazm8.heimdall.core.Screen
 import io.github.hazm8.heimdall.core.SessionStatus
+import io.github.hazm8.heimdall.link.ApprovalResult
 import io.github.hazm8.heimdall.link.FakeGateway
 import io.github.hazm8.heimdall.link.HermesGateway
+import io.github.hazm8.heimdall.link.PromptResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -68,6 +70,100 @@ class SessionLifecycleTest {
             state.back()
             assertEquals(Screen.Dashboard, state.screen)
             assertEquals(waiting.id, state.selectionId)
+        }
+
+    @Test
+    fun `a refused Prompt is shown on its Session and cleared by the next success`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val fake = FakeGateway(now = { 1_000L })
+            var refuse = true
+            val state =
+                HeimdallAppState(
+                    object : HermesGateway by fake {
+                        override suspend fun sendPrompt(
+                            sessionId: String,
+                            prompt: String,
+                        ): PromptResult =
+                            if (refuse) {
+                                PromptResult(
+                                    success = false,
+                                    error = "forbidden",
+                                )
+                            } else {
+                                fake.sendPrompt(sessionId, prompt)
+                            }
+                    },
+                    this,
+                )
+            val id = state.selection()!!.id
+
+            state.compose(true)
+            state.draft = "carry on"
+            state.sendPrompt()
+
+            // The note names the call and repeats the PC's reason word for word.
+            val refusal = state.refusals[id]
+            assertNotNull(refusal)
+            assertEquals(Refusal.Call.Prompt, refusal?.call)
+            assertEquals("forbidden", refusal?.reason)
+            // A refused Prompt never lands in the Transcript: nothing was sent.
+            assertTrue(state.transcripts.getValue(id).none { it.content == "carry on" })
+
+            // The Session's next successful call clears it.
+            refuse = false
+            state.compose(true)
+            state.draft = "carry on"
+            state.sendPrompt()
+            assertNull(state.refusals[id])
+        }
+
+    @Test
+    fun `a refused Approval is shown on its Session`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val fake = FakeGateway(now = { 1_000L })
+            val state =
+                HeimdallAppState(
+                    object : HermesGateway by fake {
+                        override suspend fun answerApproval(
+                            sessionId: String,
+                            approvalId: String,
+                            approve: Boolean,
+                        ): ApprovalResult = ApprovalResult(success = false, error = "not_found")
+                    },
+                    this,
+                )
+            repeat(state.sessions.size) {
+                if (state.selection()?.isWaitingOnApproval() != true) state.nextAttention()
+            }
+            val waiting = state.selection()!!
+
+            state.allowApproval()
+
+            assertEquals(Refusal.Call.Approval, state.refusals[waiting.id]?.call)
+            assertEquals("not_found", state.refusals[waiting.id]?.reason)
+            assertEquals(SessionStatus.Waiting, state.selection()!!.status)
+        }
+
+    @Test
+    fun `a Prompt to a Session the PC no longer knows says so`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val fake = FakeGateway(now = { 1_000L })
+            val state =
+                HeimdallAppState(
+                    object : HermesGateway by fake {
+                        override suspend fun sendPrompt(
+                            sessionId: String,
+                            prompt: String,
+                        ): PromptResult = PromptResult(success = false, error = "Unknown Session: $sessionId")
+                    },
+                    this,
+                )
+            val id = state.selection()!!.id
+
+            state.draft = "carry on"
+            state.sendPrompt()
+
+            assertEquals("Unknown Session: $id", state.refusals[id]?.reason)
         }
 
     @Test

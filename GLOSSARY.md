@@ -71,6 +71,11 @@ _Avoid_: permission request, confirmation
 A message the user sends to a Session.
 _Avoid_: command, input
 
+**Refusal**:
+The PC declining one call — a Prompt or an Approval — with its own reason, leaving
+the Session as it was. Shown beside the Session until that Session's next call succeeds.
+_Avoid_: error (when a refusal is meant), failure
+
 **Transcript**:
 The ordered history of a Session: Prompts, agent messages, reasoning, tool activity and output.
 _Avoid_: log, history, terminal output
