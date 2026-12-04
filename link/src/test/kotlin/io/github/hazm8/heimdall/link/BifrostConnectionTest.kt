@@ -328,6 +328,55 @@ class BifrostConnectionTest : HermesGatewayContract() {
             assertTrue(connection.listStoredSessions().isNotEmpty())
         }
 
+    /**
+     * A call Bifrost forwards and never answers is not a slow call: it is a socket
+     * that is not carrying replies, so it is condemned and replaced (#59). Leaving
+     * it in place stranded the Thor on "Not connected" with no way back, because
+     * every later call — and Retry — reused the same silent socket.
+     */
+    @Test
+    fun `a call that is never answered condemns the socket`() =
+        runBlocking {
+            val connection = reconnecting(server)
+            connection.listStoredSessions()
+            assertEquals(1, server.requestCount)
+
+            hermes.silent += GatewayMethod.SessionList.wire
+            val failure = runCatching { connection.listStoredSessions() }.exceptionOrNull()
+
+            assertNotNull(failure)
+            assertEquals("Bifrost did not answer session.list in time", failure?.message)
+            withTimeout(AWAIT_MS) { connection.connection.first { it is ConnectionState.Reconnecting } }
+
+            hermes.silent -= GatewayMethod.SessionList.wire
+            withTimeout(AWAIT_MS) { connection.connection.first { it is ConnectionState.Connected } }
+
+            assertEquals(2, server.requestCount, "the silent socket must be replaced, not reused")
+            assertTrue(connection.listStoredSessions().isNotEmpty(), "the replacing socket carries the listing")
+        }
+
+    /**
+     * A submit that is never answered fails as that submit, and the link heals
+     * behind it: the Deck shows Hermes's silence rather than a dead button (#59).
+     */
+    @Test
+    fun `an unanswered submit is reported as an unanswered call`() =
+        runBlocking {
+            val connection = reconnecting(server)
+            connection.listStoredSessions()
+
+            hermes.silent += GatewayMethod.PromptSubmit.wire
+            val result = connection.sendPrompt("s-1", "hello")
+
+            assertFalse(result.success)
+            assertEquals("Bifrost did not answer prompt.submit in time", result.error)
+            val replaced =
+                withTimeout(AWAIT_MS) {
+                    connection.connection.first { it is ConnectionState.Reconnecting }
+                }
+            assertTrue(replaced is ConnectionState.Reconnecting, "a silent submit is a sick socket, not a dead Deck")
+        }
+
     /** A connection whose waits are short enough for a test, and whose threads outlive runTest. */
     private fun reconnecting(server: MockWebServer): BifrostConnection =
         BifrostConnection(
@@ -335,6 +384,7 @@ class BifrostConnectionTest : HermesGatewayContract() {
             DEVICE_TOKEN,
             ReconnectBackoff(jitter = { 0.0 }, ladder = longArrayOf(WAIT_MS, WAIT_MS)),
             CoroutineScope(Dispatchers.IO),
+            RPC_TIMEOUT_MS,
         )
 
     private companion object {
@@ -350,5 +400,8 @@ class BifrostConnectionTest : HermesGatewayContract() {
 
         /** How long a revoked test watches for a dial that must never happen. */
         const val REVOKED_SETTLE_MS = 400L
+
+        /** The reply budget in these tests: short, so a silent socket is noticed fast. */
+        const val RPC_TIMEOUT_MS = 300L
     }
 }

@@ -12,6 +12,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The PC side of the seam for [BifrostConnectionTest]: it answers the nine allowlisted
@@ -46,6 +47,13 @@ internal class FakeHermes(
     @Volatile
     var lastSubmit: JsonObject? = null
         private set
+
+    /**
+     * Methods this fake leaves unanswered, the way an upstream that has wedged (or a
+     * frame dropped between Bifrost and Hermes) does: the frame arrives, no reply ever
+     * comes back, and the socket itself stays open.
+     */
+    val silent: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     @Volatile
     private var socket: WebSocket? = null
@@ -131,6 +139,7 @@ internal class FakeHermes(
         socket = webSocket
         val request = Json.parseToJsonElement(text).jsonObject
         val method = request.getValue("method").jsonPrimitive.content
+        if (method in silent) return
         if (method == "client.capabilities") advertised = true
         val params = request["params"] as? JsonObject
         val sessionId = params?.get("session_id")?.jsonPrimitive?.content
