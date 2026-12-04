@@ -209,11 +209,9 @@ class BifrostConnection private constructor(
 
     override suspend fun resumeSession(sessionId: String): Session =
         withContext(Dispatchers.IO) {
-            attached += sessionId
             try {
-                call(GatewayMethod.SessionResume, resumeParams(sessionId))
+                attach(sessionId)
             } catch (failure: GatewayFailure) {
-                attached -= sessionId
                 // Hermes's own reason, not a guess: saying "unknown" for, say, a Session
                 // already live would invent a cause (see GLOSSARY.md:Refusal).
                 throw IllegalArgumentException(failure.message, failure)
@@ -264,16 +262,12 @@ class BifrostConnection private constructor(
                 }
             try {
                 // A submit is refused (permission_denied) from a connection that has not
-                // attached to the Session; attaching here keeps the side effect to a press.
-                // The returned snapshot is not needed, only the join.
-                call(GatewayMethod.SessionResume, resumeParams(sessionId))
-                attached += sessionId
+                // attached to the Session, so join it if this socket has not already. That
+                // is the whole effect wanted here, not the snapshot.
+                attach(sessionId)
                 val result = decode<PromptSubmitResult>(call(GatewayMethod.PromptSubmit, params))
                 PromptResult(success = true, messageId = result.userRowId?.let { "row-$it" } ?: result.admissionId)
             } catch (failure: GatewayFailure) {
-                PromptResult(success = false, error = failure.message)
-            } catch (failure: IllegalArgumentException) {
-                // resumeSession's refusal: Hermes's reason, carried through as it came.
                 PromptResult(success = false, error = failure.message)
             }
         }
@@ -756,32 +750,50 @@ class BifrostConnection private constructor(
      * snapshot `session.resume` returns does not replay a request already open. So being
      * attached *before* the Approval is raised is the only reliable delivery, which means
      * joining as soon as a Session is listed rather than waiting for something to go wrong.
-     *
-     * `omit_messages` keeps the join cheap: the Deck pages a Transcript through
-     * `session.history` and has no use for the whole of it here.
      */
     private suspend fun joinLive(sessionIds: List<String>) {
         for (sessionId in sessionIds) {
-            if (!attached.add(sessionId)) continue
             try {
-                // No decode: joining is the whole point, and the canonical snapshot omits
-                // fields the pinned `session.resume` model requires.
-                call(GatewayMethod.SessionResume, resumeParams(sessionId, omitMessages = true))
+                attach(sessionId)
             } catch (_: GatewayFailure) {
                 // A Session that vanished mid-listing joins on the next one.
-                attached.remove(sessionId)
             }
         }
     }
 
-    /** `session.resume`'s parameters; [omitMessages] skips the Transcript the caller has no use for. */
-    private fun resumeParams(
-        sessionId: String,
-        omitMessages: Boolean = false,
-    ): JsonObject =
+    /**
+     * Attach this socket to the Session's live feed, unless it already has.
+     *
+     * Hermes admits `prompt.submit` only from a connection it has attached, so a call that
+     * needs the join makes it. A second resume of a Session this socket already joined buys
+     * nothing: the feed is the same one. It is also the very call that made a Working
+     * Session look unpromptable — `session.resume` is Operator-only, so a redundant attach
+     * is what a Viewer's Prompt used to die on (#62, ADR-0003). [attached] is the test, not
+     * the Session's status: a Working Session another client holds still has to be joined here.
+     *
+     * `omit_messages` keeps the join cheap: the Deck pages a Transcript through
+     * `session.history` and has no use for the whole of it here.
+     */
+    private suspend fun attach(sessionId: String) {
+        if (!attached.add(sessionId)) return
+        try {
+            // No decode: joining is the whole point, and the canonical snapshot omits
+            // fields the pinned `session.resume` model requires.
+            call(GatewayMethod.SessionResume, resumeParams(sessionId))
+        } catch (failure: GatewayFailure) {
+            attached -= sessionId
+            throw failure
+        }
+    }
+
+    /**
+     * `session.resume`'s parameters. The join never reads the Transcript — the Deck pages it
+     * through `session.history` — so `omit_messages` always saves the whole-lineage read.
+     */
+    private fun resumeParams(sessionId: String): JsonObject =
         buildJsonObject {
             put("session_id", JsonPrimitive(sessionId))
-            if (omitMessages) put("omit_messages", JsonPrimitive(true))
+            put("omit_messages", JsonPrimitive(true))
         }
 
     private inline fun <reified T> decode(result: JsonElement): T = json.decodeFromString(result.toString())
