@@ -13,8 +13,10 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 
 /**
- * The PC side of the seam for [BifrostConnectionTest]: it answers the seven allowlisted
- * methods from a fixed cast and refuses everything else, the way Bifrost would.
+ * The PC side of the seam for [BifrostConnectionTest]: it answers the eight allowlisted
+ * methods from a fixed cast and refuses everything else, the way Bifrost would. It can
+ * also raise an Approval, which Hermes does with a server→client request rather than an
+ * answer to anything.
  */
 internal class FakeHermes(
     /** Answer `prompt.submit` with this refusal reason, the way ADR-0003's proxy names one. */
@@ -27,20 +29,79 @@ internal class FakeHermes(
             Row("s-3", "Chapter 3 draft", "working", "Reading the outline"),
         )
 
-    private val listings: Map<String, (Row) -> JsonObject> =
+    /** True once the Device has said it answers server→client requests. */
+    @Volatile
+    var advertised: Boolean = false
+        private set
+
+    @Volatile
+    private var socket: WebSocket? = null
+
+    override fun onOpen(
+        webSocket: WebSocket,
+        response: Response,
+    ) {
+        socket = webSocket
+    }
+
+    /**
+     * Raise an Approval the way Hermes does: a server→client request with an `srq-…` id of
+     * its own and the queue's `request_id` inside it.
+     */
+    fun raiseApproval(
+        sessionId: String,
+        requestId: String,
+    ) {
+        socket?.send(
+            buildJsonObject {
+                put("jsonrpc", JsonPrimitive("2.0"))
+                put("id", JsonPrimitive("srq-$requestId"))
+                put("method", JsonPrimitive("approval"))
+                put(
+                    "params",
+                    buildJsonObject {
+                        put("session_id", JsonPrimitive(sessionId))
+                        put("request_id", JsonPrimitive(requestId))
+                        put("command", JsonPrimitive("rm -rf build"))
+                        put(
+                            "choices",
+                            buildJsonArray {
+                                add(JsonPrimitive("once"))
+                                add(JsonPrimitive("deny"))
+                            },
+                        )
+                    },
+                )
+            }.toString(),
+        )
+    }
+
+    /** One handler per allowlisted method; anything else is refused the way Bifrost would. */
+    private val answers: Map<String, (Row?) -> Any> =
         mapOf(
-            "session.list" to { row -> row.stored() },
-            "session.active_list" to { row -> row.active() },
+            "session.list" to { _ -> listing { it.stored() } },
+            "session.active_list" to { _ -> listing { it.active() } },
+            "client.capabilities" to
+                { _ -> buildJsonObject { put("server_requests", buildJsonArray { add(JsonPrimitive("approval")) }) } },
+            "session.history" to { session -> talkingTo(session) { history(it) } },
+            "session.resume" to { session -> talkingTo(session) { resumed(it) } },
+            "prompt.submit" to { session -> submitted(session) },
+            "session.interrupt" to { _ -> buildJsonObject { put("status", JsonPrimitive("interrupted")) } },
+            "approval.respond" to
+                { session -> talkingTo(session) { buildJsonObject { put("resolved", JsonPrimitive(1)) } } },
         )
 
     override fun onMessage(
         webSocket: WebSocket,
         text: String,
     ) {
+        socket = webSocket
         val request = Json.parseToJsonElement(text).jsonObject
         val method = request.getValue("method").jsonPrimitive.content
+        if (method == "client.capabilities") advertised = true
         val sessionId = (request["params"] as? JsonObject)?.get("session_id")?.jsonPrimitive?.content
-        webSocket.send(frame(request["id"], answer(method, cast.firstOrNull { it.id == sessionId })))
+        val reply = answers[method]?.invoke(cast.firstOrNull { it.id == sessionId }) ?: Refused("method not allowed")
+        webSocket.send(frame(request["id"], reply))
     }
 
     override fun onFailure(
@@ -49,22 +110,8 @@ internal class FakeHermes(
         response: Response?,
     ) = Unit
 
-    private fun answer(
-        method: String,
-        session: Row?,
-    ): Any {
-        listings[method]?.let { listing ->
-            return buildJsonObject { put("sessions", buildJsonArray { cast.forEach { add(listing(it)) } }) }
-        }
-        return when (method) {
-            "session.history" -> talkingTo(session) { history(it) }
-            "session.resume" -> talkingTo(session) { resumed(it) }
-            "prompt.submit" -> submitted(session)
-            "session.interrupt" -> buildJsonObject { put("status", JsonPrimitive("interrupted")) }
-            "approval.respond" -> talkingTo(session) { buildJsonObject { put("resolved", JsonPrimitive(1)) } }
-            else -> Refused("method not allowed")
-        }
-    }
+    private fun listing(row: (Row) -> JsonObject): JsonObject =
+        buildJsonObject { put("sessions", buildJsonArray { cast.forEach { add(row(it)) } }) }
 
     private fun talkingTo(
         session: Row?,
@@ -98,6 +145,8 @@ internal class FakeHermes(
             put("message_count", JsonPrimitive(2))
             put("messages", buildJsonArray { })
             put("info", buildJsonObject { put("title", JsonPrimitive(session.title)) })
+            // The canonical snapshot names no pending Approval: it arrives as a server
+            // request instead, which is what the Approval test raises.
         }
 
     private fun frame(

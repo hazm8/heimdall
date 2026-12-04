@@ -124,6 +124,9 @@ class MainActivity : ComponentActivity() {
                 role = stored.role,
             )
         state = live
+        // The app re-lists on a clock: Hermes announces a raised Approval to an attached
+        // Device only, and its change signal carries no status.
+        live.followChanges()
         showDeck(focusable = false) {
             ActionDeck(live, onComposingChange = { composing ->
                 deck?.setComposing(composing)
@@ -267,7 +270,7 @@ private fun answerApproval(
     approve: Boolean,
 ): Boolean {
     if (state.selection()?.isWaitingOnApproval() != true) return false
-    if (approve) state.allowApproval() else state.denyApproval()
+    state.answerApproval(approve)
     return true
 }
 

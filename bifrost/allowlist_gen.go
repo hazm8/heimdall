@@ -8,6 +8,7 @@ package main
 // method Bifrost admits, and no other.
 var methods = map[string]Role{
 	"approval.respond":    Operator,
+	"client.capabilities": Operator,
 	"prompt.submit":       Operator,
 	"session.active_list": Viewer,
 	"session.history":     Viewer,

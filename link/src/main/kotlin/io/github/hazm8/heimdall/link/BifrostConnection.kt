@@ -8,7 +8,6 @@ import io.github.hazm8.heimdall.link.protocol.PromptSubmitResult
 import io.github.hazm8.heimdall.link.protocol.SessionActiveListResult
 import io.github.hazm8.heimdall.link.protocol.SessionHistoryResult
 import io.github.hazm8.heimdall.link.protocol.SessionListResult
-import io.github.hazm8.heimdall.link.protocol.SessionResumeResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -17,6 +16,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import okhttp3.OkHttpClient
@@ -31,6 +31,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /** A call Bifrost or Hermes refused, or that never came back. Callers turn these into values. */
@@ -51,8 +52,17 @@ internal class GatewayFailure(
  * connection's own calls win over both for as long as it lives, so the Dashboard sees
  * the effect of a resume, an interrupt or an Approval as soon as the call returns.
  *
- * shortcut: server events are ignored, so a Session that changes on the PC appears on
- * the next listing rather than immediately. Upgrade with `session.events.since`.
+ * An Approval is the one thing Hermes does not put in either listing. It announces one
+ * once, with a server→client JSON-RPC request named `approval`, and only to the clients
+ * already attached to that Session — the resume snapshot it returns does not replay it.
+ * So this connection joins every live Session as soon as it is listed ([joinLive]) and
+ * answers through `approval.respond`, which resolves the same queue entry by `request_id`.
+ * Hermes also withholds that request from a client that never advertised it answers such
+ * requests, and treats one that attaches without advertising as unable to answer at all,
+ * so [advertise] runs before any other call.
+ *
+ * shortcut: `sessions.changed` is a bare "refetch the list" signal with no status in it,
+ * so this adapter ignores it and the app re-lists on a clock instead.
  */
 class BifrostConnection(
     private val endpoint: String,
@@ -77,6 +87,18 @@ class BifrostConnection(
     private val sessions = ConcurrentHashMap<String, Session>()
     private val listeners = CopyOnWriteArrayList<(Session) -> Unit>()
 
+    /** The Approval Hermes is waiting on each Session for, by Session id. */
+    private val approvals = ConcurrentHashMap<String, String>()
+
+    /** Open `approval` requests by their `srq-…` wire id, so a cancel finds what it ends. */
+    private val approvalRequests = ConcurrentHashMap<String, String>()
+
+    /** False until this Device has said it answers server→client requests. See [advertise]. */
+    private val advertised = AtomicBoolean(false)
+
+    /** Live Sessions this socket has already joined, so an Approval on one can reach us. */
+    private val attached = ConcurrentHashMap.newKeySet<String>()
+
     /** Connects on the first call, so constructing a connection never blocks or fails. */
     private val socket: WebSocket by lazy { connect() }
 
@@ -85,8 +107,9 @@ class BifrostConnection(
             val stored = decode<SessionListResult>(call(GatewayMethod.SessionList)).sessions
             val active = decode<SessionActiveListResult>(call(GatewayMethod.SessionActiveList)).sessions
             val byId = active.associateBy { it.id }
+            joinLive(active.map { it.id })
             stored.map { row ->
-                row.toSession(byId[row.id], statuses[row.id]).also { sessions[it.id] = it }
+                row.toSession(byId[row.id], statuses[row.id], approvals[row.id]).also { sessions[it.id] = it }
             }
         }
 
@@ -94,18 +117,31 @@ class BifrostConnection(
 
     override suspend fun resumeSession(sessionId: String): Session =
         withContext(Dispatchers.IO) {
-            val resumed =
-                try {
-                    decode<SessionResumeResult>(
-                        call(GatewayMethod.SessionResume, stringParams("session_id" to sessionId)),
-                    )
-                } catch (failure: GatewayFailure) {
-                    // Hermes's own reason, not a guess: only the id it does not know is
-                    // "unknown", and saying that for, say, a Session already live would
-                    // invent a cause (see GLOSSARY.md:Refusal).
-                    throw IllegalArgumentException(failure.message, failure)
-                }
-            record(resumed.toSession(sessionId, SessionStatus.Working))
+            attached += sessionId
+            try {
+                call(GatewayMethod.SessionResume, resumeParams(sessionId))
+            } catch (failure: GatewayFailure) {
+                attached -= sessionId
+                // Hermes's own reason, not a guess: saying "unknown" for, say, a Session
+                // already live would invent a cause (see GLOSSARY.md:Refusal).
+                throw IllegalArgumentException(failure.message, failure)
+            }
+            // The snapshot is not read: the canonical one omits fields the pinned model
+            // requires, and attaching is the whole effect anyway.
+            val known = sessions[sessionId]
+            record(
+                Session(
+                    id = sessionId,
+                    title = known?.title ?: sessionId,
+                    status = SessionStatus.Working,
+                    preview = known?.preview,
+                    lastActiveAt = known?.lastActiveAt,
+                    approvalId = approvals[sessionId],
+                    project = known?.project,
+                    profile = known?.profile ?: "default",
+                    demandsAttention = SessionStatus.Working.demandsAttention,
+                ),
+            )
         }
 
     override suspend fun getTranscript(sessionId: String): List<AgentMessage> =
@@ -137,7 +173,9 @@ class BifrostConnection(
             try {
                 // A submit is refused (permission_denied) from a connection that has not
                 // attached to the Session; attaching here keeps the side effect to a press.
-                resumeSession(sessionId)
+                // The returned snapshot is not needed, only the join.
+                call(GatewayMethod.SessionResume, resumeParams(sessionId))
+                attached += sessionId
                 val result = decode<PromptSubmitResult>(call(GatewayMethod.PromptSubmit, params))
                 PromptResult(success = true, messageId = result.userRowId?.let { "row-$it" } ?: result.admissionId)
             } catch (failure: GatewayFailure) {
@@ -177,6 +215,7 @@ class BifrostConnection(
                     return@withContext ApprovalResult(success = false, error = "No pending Approval: $approvalId")
                 }
                 val decided = if (approve) SessionStatus.Working else SessionStatus.Idle
+                forgetApproval(sessionId)
                 sessions[sessionId]?.let { record(it.withStatus(decided).copy(approvalId = null)) }
                 ApprovalResult(success = true, approvalId = approvalId)
             } catch (failure: GatewayFailure) {
@@ -199,11 +238,33 @@ class BifrostConnection(
         return client.newWebSocket(request, Frames())
     }
 
+    /**
+     * Say once, before any other call, that this Device answers server→client requests.
+     *
+     * This is what makes Hermes send the `approval` request at all. A client that never
+     * says it is one Hermes considers unable to answer, so a raised Approval is withdrawn
+     * instead of shown — and a failure here must therefore stop the caller, not be
+     * swallowed, or the Device would attach and silently cancel other clients' Approvals.
+     */
+    private fun advertise() {
+        if (!advertised.compareAndSet(false, true)) return
+        try {
+            call(
+                GatewayMethod.ClientCapabilities,
+                buildJsonObject { put("server_requests", JsonPrimitive(true)) },
+            )
+        } catch (failure: GatewayFailure) {
+            advertised.set(false)
+            throw failure
+        }
+    }
+
     /** One JSON-RPC call against the device socket; returns its `result`. */
     private fun call(
         method: GatewayMethod,
         params: JsonObject = JsonObject(emptyMap()),
     ): JsonElement {
+        if (method != GatewayMethod.ClientCapabilities) advertise()
         val id = nextId.getAndIncrement()
         val reply = CompletableFuture<JsonElement>()
         pending[id] = reply
@@ -226,15 +287,33 @@ class BifrostConnection(
         }
     }
 
+    /**
+     * JSON-RPC is peer to peer, so one socket carries three kinds of frame: this Device's
+     * own replies, Hermes's events (`method: "event"`, no id), and Hermes's requests
+     * (an `srq-…` id and a `method`) — an `approval` is one of those.
+     */
     private fun onFrame(text: String) {
         val frame = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
-        // Server events (gateway.ready and friends) carry no id and are not for us yet.
-        val reply = (frame["id"] as? JsonPrimitive)?.longOrNull?.let(pending::remove) ?: return
+        val method = (frame["method"] as? JsonPrimitive)?.contentOrNull
+        val id = frame["id"] as? JsonPrimitive
+        when {
+            method != null && id != null -> onServerRequest(id.content, method, frame["params"] as? JsonObject)
+            method != null -> onEvent(frame["params"] as? JsonObject)
+            else -> reply(id, frame)
+        }
+    }
+
+    /** Complete the call waiting on this frame's id. A reply nobody waits for is not ours. */
+    private fun reply(
+        id: JsonPrimitive?,
+        frame: JsonObject,
+    ) {
+        val waiting = id?.longOrNull?.let(pending::remove) ?: return
         val error = frame["error"] as? JsonObject
         if (error == null) {
-            reply.complete(frame["result"] ?: JsonNull)
+            waiting.complete(frame["result"] ?: JsonNull)
         } else {
-            reply.completeExceptionally(GatewayFailure(refusalReason(error)))
+            waiting.completeExceptionally(GatewayFailure(refusalReason(error)))
         }
     }
 
@@ -250,6 +329,92 @@ class BifrostConnection(
 
     private fun JsonObject?.text(key: String): String? =
         (this?.get(key) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.takeIf { it.isNotBlank() }
+
+    /**
+     * Hermes asks the user something and waits for an answer. The Deck answers an Approval
+     * with `approval.respond`, which resolves the same queue entry by `request_id`, so this
+     * only has to surface the Session and the id it is blocked on.
+     */
+    private fun onServerRequest(
+        requestId: String,
+        method: String,
+        params: JsonObject?,
+    ) {
+        val (sessionId, approvalId) = approvalOf(method, params) ?: return
+        approvals[sessionId] = approvalId
+        approvalRequests[requestId] = sessionId
+        sessions[sessionId]?.let { record(it.withStatus(SessionStatus.Waiting).copy(approvalId = approvalId)) }
+    }
+
+    /** The `(Session, Approval)` an `approval` request names; null when this is not one. */
+    private fun approvalOf(
+        method: String,
+        params: JsonObject?,
+    ): Pair<String, String>? =
+        params
+            ?.takeIf { method == APPROVAL_REQUEST }
+            ?.let { fields ->
+                val sessionId = (fields["session_id"] as? JsonPrimitive)?.contentOrNull
+                val approvalId = (fields["request_id"] as? JsonPrimitive)?.contentOrNull
+                if (sessionId != null && approvalId != null) sessionId to approvalId else null
+            }
+
+    /** Hermes's events. Only a cancelled Approval changes anything this Device shows. */
+    private fun onEvent(params: JsonObject?) {
+        val sessionId =
+            params
+                ?.takeIf { (it["type"] as? JsonPrimitive)?.contentOrNull == CANCEL_EVENT }
+                ?.let { it["payload"] as? JsonObject }
+                ?.let { (it["id"] as? JsonPrimitive)?.contentOrNull }
+                ?.let(approvalRequests::remove)
+                ?: return
+        forgetApproval(sessionId)
+        sessions[sessionId]?.let { record(it.copy(approvalId = null)) }
+        // The Approval ended on some other surface, so the status this connection decided is
+        // stale: let the next listing speak for the Session rather than keeping it Waiting.
+        statuses.remove(sessionId)
+    }
+
+    /** Drop this Session's remembered Approval and the open request that carried it. */
+    private fun forgetApproval(sessionId: String) {
+        approvals.remove(sessionId)
+        approvalRequests.entries.removeAll { it.value == sessionId }
+    }
+
+    /**
+     * Join this socket to every live Session, so Hermes can announce an Approval on it.
+     *
+     * An Approval is announced once and only to the clients attached to that Session; the
+     * snapshot `session.resume` returns does not replay a request already open. So being
+     * attached *before* the Approval is raised is the only reliable delivery, which means
+     * joining as soon as a Session is listed rather than waiting for something to go wrong.
+     *
+     * `omit_messages` keeps the join cheap: the Deck pages a Transcript through
+     * `session.history` and has no use for the whole of it here.
+     */
+    private suspend fun joinLive(sessionIds: List<String>) {
+        for (sessionId in sessionIds) {
+            if (!attached.add(sessionId)) continue
+            try {
+                // No decode: joining is the whole point, and the canonical snapshot omits
+                // fields the pinned `session.resume` model requires.
+                call(GatewayMethod.SessionResume, resumeParams(sessionId, omitMessages = true))
+            } catch (_: GatewayFailure) {
+                // A Session that vanished mid-listing joins on the next one.
+                attached.remove(sessionId)
+            }
+        }
+    }
+
+    /** `session.resume`'s parameters; [omitMessages] skips the Transcript the caller has no use for. */
+    private fun resumeParams(
+        sessionId: String,
+        omitMessages: Boolean = false,
+    ): JsonObject =
+        buildJsonObject {
+            put("session_id", JsonPrimitive(sessionId))
+            if (omitMessages) put("omit_messages", JsonPrimitive(true))
+        }
 
     private inline fun <reified T> decode(result: JsonElement): T = json.decodeFromString(result.toString())
 
@@ -286,6 +451,12 @@ class BifrostConnection(
 
         /** The handshake waits for Bifrost to mint an upstream ticket; see [client]. */
         const val WS_READ_TIMEOUT_SECONDS = 30L
+
+        /** Hermes's name for "answer this dangerous command"; see [onServerRequest]. */
+        const val APPROVAL_REQUEST = "approval"
+
+        /** Hermes's event when an Approval stops waiting, whoever ended it. */
+        const val CANCEL_EVENT = "request.cancel"
 
         /** Hermes adds fields within a version; the generated models carry what Heimdall reads. */
         val json = Json { ignoreUnknownKeys = true }

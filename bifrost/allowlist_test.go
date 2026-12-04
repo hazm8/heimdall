@@ -73,9 +73,9 @@ func TestAllowlistIsExactlyTheMethodsTheAdapterSends(t *testing.T) {
 	}
 }
 
-// The tripwire on ADR-0003: the seven methods, and the Role each one needs.
+// The tripwire on ADR-0003: the eight methods, and the Role each one needs.
 // Weakening a minimum here has to be a deliberate edit, not a side effect.
-func TestAllowlistKeepsTheSevenMethodsAndTheirMinimums(t *testing.T) {
+func TestAllowlistKeepsTheEightMethodsAndTheirMinimums(t *testing.T) {
 	want := map[string]Role{
 		"session.list":        Viewer,
 		"session.active_list": Viewer,
@@ -84,6 +84,7 @@ func TestAllowlistKeepsTheSevenMethodsAndTheirMinimums(t *testing.T) {
 		"prompt.submit":       Operator,
 		"session.interrupt":   Operator,
 		"approval.respond":    Operator,
+		"client.capabilities": Operator,
 	}
 	got := readPolicy(t)
 	if len(got) != len(want) {

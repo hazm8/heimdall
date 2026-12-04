@@ -165,7 +165,12 @@ private fun deckSlots(
 ): List<DeckAction> =
     listOf(
         if (session.isWaitingOnApproval()) {
-            DeckAction("Allow", "Approval", enabled = true, role = DeckAction.Role.Approve) { state.allowApproval() }
+            DeckAction(
+                "Allow",
+                "Approval",
+                enabled = true,
+                role = DeckAction.Role.Approve,
+            ) { state.answerApproval(approve = true) }
         } else {
             DeckAction(
                 "Prompt",
@@ -175,7 +180,12 @@ private fun deckSlots(
             ) { state.compose(true) }
         },
         if (session.isWaitingOnApproval()) {
-            DeckAction("Deny", "Approval", enabled = true, role = DeckAction.Role.Deny) { state.denyApproval() }
+            DeckAction(
+                "Deny",
+                "Approval",
+                enabled = true,
+                role = DeckAction.Role.Deny,
+            ) { state.answerApproval(approve = false) }
         } else {
             DeckAction("Interrupt", "stop work", enabled = session.canInterrupt(), role = DeckAction.Role.Neutral) {
                 state.interrupt()
