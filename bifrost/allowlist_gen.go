@@ -9,6 +9,7 @@ package main
 var methods = map[string]Role{
 	"approval.respond":    Operator,
 	"client.capabilities": Operator,
+	"projects.tree":       Viewer,
 	"prompt.submit":       Operator,
 	"session.active_list": Viewer,
 	"session.history":     Viewer,
