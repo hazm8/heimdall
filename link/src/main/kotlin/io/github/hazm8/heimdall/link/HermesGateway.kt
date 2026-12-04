@@ -1,6 +1,7 @@
 package io.github.hazm8.heimdall.link
 
 import io.github.hazm8.heimdall.core.AgentMessage
+import io.github.hazm8.heimdall.core.PendingApproval
 import io.github.hazm8.heimdall.core.Session
 import kotlinx.coroutines.flow.StateFlow
 
@@ -60,10 +61,15 @@ interface HermesGateway {
     /** Ask Hermes to stop the Session's current work. Unknown ids are ignored. */
     suspend fun interruptSession(sessionId: String)
 
-    /** Approve or deny a pending Approval for a Session. */
+    /**
+     * Approve or deny a pending Approval for a Session.
+     *
+     * [approval] is the Approval's identity, not just its id: the session authority
+     * answers a prompt only within the execution generation that raised it.
+     */
     suspend fun answerApproval(
         sessionId: String,
-        approvalId: String,
+        approval: PendingApproval,
         approve: Boolean,
     ): ApprovalResult
 

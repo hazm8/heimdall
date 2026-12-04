@@ -1,6 +1,7 @@
 package io.github.hazm8.heimdall.ui
 
 import io.github.hazm8.heimdall.core.AgentMessage
+import io.github.hazm8.heimdall.core.PendingApproval
 import io.github.hazm8.heimdall.core.Screen
 import io.github.hazm8.heimdall.core.SessionStatus
 import io.github.hazm8.heimdall.link.ApprovalResult
@@ -42,7 +43,7 @@ class SessionLifecycleTest {
             }
             val waiting = state.selection()!!
             assertEquals(SessionStatus.Waiting, waiting.status)
-            assertNotNull(waiting.approvalId)
+            assertNotNull(waiting.pendingApproval)
             val attentionBefore = state.attentionCount
 
             // Open it in Focus Mode: the Transcript loads, the Selection is unchanged.
@@ -55,7 +56,7 @@ class SessionLifecycleTest {
             state.answerApproval(approve = true)
             val approved = state.selection()!!
             assertEquals(SessionStatus.Working, approved.status)
-            assertNull(approved.approvalId)
+            assertNull(approved.pendingApproval)
             assertEquals(attentionBefore - 1, state.attentionCount)
 
             // A Prompt is sent only once typed and Send pressed: it lands in the Transcript.
@@ -126,7 +127,7 @@ class SessionLifecycleTest {
                     object : HermesGateway by fake {
                         override suspend fun answerApproval(
                             sessionId: String,
-                            approvalId: String,
+                            approval: PendingApproval,
                             approve: Boolean,
                         ): ApprovalResult = ApprovalResult(success = false, error = "not_found")
                     },
@@ -155,11 +156,11 @@ class SessionLifecycleTest {
                     object : HermesGateway by fake {
                         override suspend fun answerApproval(
                             sessionId: String,
-                            approvalId: String,
+                            approval: PendingApproval,
                             approve: Boolean,
                         ): ApprovalResult {
                             acknowledged.await()
-                            return fake.answerApproval(sessionId, approvalId, approve)
+                            return fake.answerApproval(sessionId, approval, approve)
                         }
 
                         override suspend fun getTranscript(sessionId: String): List<AgentMessage> {
