@@ -13,6 +13,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -196,6 +197,36 @@ class BifrostConnectionTest : HermesGatewayContract() {
             val waiting = attached.first { it.id == WAITING }
             assertEquals(SessionStatus.Waiting, waiting.status)
             assertEquals(approval, waiting.pendingApproval)
+        }
+
+    @Test
+    fun `a resume that names no pending Approval drops the one remembered`() =
+        runTest {
+            server.shutdown()
+            val pending = mutableMapOf(WAITING to PendingApproval(APPROVAL_ID, FakeHermes.GENERATION))
+            server = serve(FakeHermes(pendingOnResume = pending))
+            val gateway = BifrostConnection(server.url("/").toString(), DEVICE_TOKEN)
+
+            assertEquals(APPROVAL_ID, gateway.resumeSession(WAITING).pendingApproval?.promptId)
+            // It settled while this Device was away, so the snapshot now names nothing.
+            pending.clear()
+            val resumed = gateway.resumeSession(WAITING)
+
+            assertNull(resumed.pendingApproval)
+            assertNull(gateway.listStoredSessions().first { it.id == WAITING }.pendingApproval)
+        }
+
+    @Test
+    fun `an Approval pending on resume survives the next listing`() =
+        runTest {
+            server.shutdown()
+            val approval = PendingApproval(APPROVAL_ID, FakeHermes.GENERATION)
+            server = serve(FakeHermes(pendingOnResume = mapOf(WAITING to approval)))
+            val gateway = BifrostConnection(server.url("/").toString(), DEVICE_TOKEN)
+
+            assertEquals(approval, gateway.resumeSession(WAITING).pendingApproval)
+            // The 2 s re-list rewrites sessions from the connection's own map.
+            assertEquals(approval, gateway.listStoredSessions().first { it.id == WAITING }.pendingApproval)
         }
 
     /** The Session [sessionId] after an Approval for it is raised, as its subscribers see it. */

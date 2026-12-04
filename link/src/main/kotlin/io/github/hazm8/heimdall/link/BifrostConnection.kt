@@ -128,6 +128,10 @@ class BifrostConnection(
                     throw IllegalArgumentException(failure.message, failure)
                 }
             val approval = snapshot.pendingApproval()
+            // The snapshot is authoritative for what is waiting: remember it here as
+            // [joinLive] does, or the next listing would rebuild the row without it. One
+            // that settled while this Device was away must be forgotten, not shown stale.
+            if (approval != null) approvals[sessionId] = approval else forgetApproval(sessionId)
             // A prompt already waiting makes the Session Waiting, not Working: the turn is
             // parked on the user and the Deck must offer the answer.
             val status = if (approval != null) SessionStatus.Waiting else SessionStatus.Working
@@ -252,10 +256,11 @@ class BifrostConnection(
     /**
      * Say once, before any other call, that this Device answers server→client requests.
      *
-     * This is what makes Hermes send the `approval` request at all. A client that never
-     * says it is one Hermes considers unable to answer, so a raised Approval is withdrawn
-     * instead of shown — and a failure here must therefore stop the caller, not be
-     * swallowed, or the Device would attach and silently cancel other clients' Approvals.
+     * Hermes withholds those requests (clarify, sudo, secret) from a client that never
+     * advertised it answers them, so a failure here must stop the caller rather than be
+     * swallowed. An Approval is not one of those requests: the session authority announces
+     * it as an `approval.request` event (see the class doc), so advertising does not raise
+     * one and an Approval is never withdrawn for want of it.
      */
     private fun advertise() {
         if (!advertised.compareAndSet(false, true)) return
