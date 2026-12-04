@@ -130,7 +130,9 @@ func allowedParams(params json.RawMessage) bool {
 	return true
 }
 
-// approvalChoice: v0.1 decides approve-once or deny, never "always approve".
+// approvalChoice: v0.1 decides approve-once or deny, never "always approve". The
+// session authority calls allow-once "once" and refuses anything else invalid_params,
+// so "approve" — the legacy TUI's word — must not leave this proxy either.
 func approvalChoice(params json.RawMessage) bool {
 	var p struct {
 		Choice string `json:"choice"`
@@ -138,7 +140,7 @@ func approvalChoice(params json.RawMessage) bool {
 	if json.Unmarshal(params, &p) != nil {
 		return false
 	}
-	return p.Choice == "approve" || p.Choice == "deny"
+	return p.Choice == "once" || p.Choice == "deny"
 }
 
 // auditDetail summarises the parts of a permitted call worth recording.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -73,5 +74,29 @@ func TestPromptLeavesOnlyLengthAndHash(t *testing.T) {
 	}
 	if promptFields("another")["prompt_sha256"] == fields["prompt_sha256"] {
 		t.Fatal("two different Prompts hashed alike")
+	}
+}
+
+// The session authority answers an Approval only with a choice it offered: `once`
+// (approve this command) or `deny`. "approve" is the legacy TUI's word and would be
+// refused invalid_params, so the proxy must not let it out either.
+func TestApprovalChoiceIsOnceOrDeny(t *testing.T) {
+	for _, tc := range []struct {
+		choice string
+		want   bool
+	}{
+		{"once", true},
+		{"deny", true},
+		{"approve", false},
+		{"always", false},
+		{"", false},
+	} {
+		params := json.RawMessage(`{"choice":"` + tc.choice + `"}`)
+		if got := approvalChoice(params); got != tc.want {
+			t.Errorf("approvalChoice(%q) = %v, want %v", tc.choice, got, tc.want)
+		}
+	}
+	if approvalChoice(json.RawMessage(`{}`)) {
+		t.Error("approvalChoice with no choice allowed the call")
 	}
 }
