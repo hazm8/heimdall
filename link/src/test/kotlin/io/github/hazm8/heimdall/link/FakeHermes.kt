@@ -49,6 +49,12 @@ internal class FakeHermes(
     /** How many times `session.resume` has named this Session. */
     fun resumes(sessionId: String): Int = resumeCalls[sessionId] ?: 0
 
+    /** How many `prompt.submit` calls named each Session, admitted or refused. */
+    private val submitCalls = ConcurrentHashMap<String, Int>()
+
+    /** How many `prompt.submit` calls named this Session; a Prompt that never reached Hermes is 0. */
+    fun submits(sessionId: String): Int = submitCalls[sessionId] ?: 0
+
     /** The last `prompt.submit` params, so a test can say what the wire carried. */
     @Volatile
     var lastSubmit: JsonObject? = null
@@ -176,6 +182,7 @@ internal class FakeHermes(
         session: Row?,
         params: JsonObject?,
     ): Any {
+        session?.let { submitCalls.merge(it.id, 1, Int::plus) }
         val requestId = ((params?.get("submission_id") ?: params?.get("input_id")) as? JsonPrimitive)?.contentOrNull
         return when {
             promptRefusal != null -> Refused(promptRefusal)
