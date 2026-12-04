@@ -146,6 +146,48 @@ class SessionLifecycleTest {
         }
 
     @Test
+    fun `answering an Approval refreshes its Transcript once, after the answer is acknowledged`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val fake = FakeGateway(now = { 1_000L })
+            val acknowledged = CompletableDeferred<Unit>()
+            var fetches = 0
+            val state =
+                HeimdallAppState(
+                    object : HermesGateway by fake {
+                        override suspend fun answerApproval(
+                            sessionId: String,
+                            approvalId: String,
+                            approve: Boolean,
+                        ): ApprovalResult {
+                            acknowledged.await()
+                            return fake.answerApproval(sessionId, approvalId, approve)
+                        }
+
+                        override suspend fun getTranscript(sessionId: String): List<AgentMessage> {
+                            fetches++
+                            return fake.getTranscript(sessionId)
+                        }
+                    },
+                    backgroundScope,
+                )
+            repeat(state.sessions.size) {
+                if (state.selection()?.isWaitingOnApproval() != true) state.nextAttention()
+            }
+            val waiting = state.selection()!!
+            assertTrue(waiting.isWaitingOnApproval())
+            state.openFocus()
+            fetches = 0
+
+            state.answerApproval(approve = true)
+            testScheduler.runCurrent()
+            assertEquals(0, fetches)
+
+            acknowledged.complete(Unit)
+            testScheduler.runCurrent()
+            assertEquals(1, fetches)
+        }
+
+    @Test
     fun `a Prompt to a Session the PC no longer knows says so`() =
         runTest(UnconfinedTestDispatcher()) {
             val fake = FakeGateway(now = { 1_000L })
@@ -282,6 +324,58 @@ class SessionLifecycleTest {
         }
 
     @Test
+    fun `a write to a Session refreshes its cached Transcript once, after the write is acknowledged`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val fake = FakeGateway(now = { 1_000L })
+            val acknowledged = CompletableDeferred<Unit>()
+            var fetches = 0
+            val state =
+                HeimdallAppState(
+                    object : HermesGateway by fake {
+                        // The gateway persists the user turn before it answers prompt.submit,
+                        // so the row exists exactly when the write is acknowledged.
+                        override suspend fun sendPrompt(
+                            sessionId: String,
+                            prompt: String,
+                        ): PromptResult {
+                            acknowledged.await()
+                            return fake.sendPrompt(sessionId, prompt)
+                        }
+
+                        override suspend fun getTranscript(sessionId: String): List<AgentMessage> {
+                            fetches++
+                            return fake.getTranscript(sessionId)
+                        }
+                    },
+                    backgroundScope,
+                )
+            val id = state.selection()!!.id
+            state.openFocus()
+            fetches = 0 // Focus's own read, not the write's.
+
+            state.compose(true)
+            state.draft = "carry on"
+            state.sendPrompt()
+            testScheduler.runCurrent()
+
+            // Nothing is re-read before the PC acknowledges the write...
+            assertEquals(0, fetches)
+            assertTrue(state.transcripts.getValue(id).none { it.content == "carry on" })
+
+            // ...and the one read that follows carries it.
+            acknowledged.complete(Unit)
+            testScheduler.runCurrent()
+            assertEquals(1, fetches)
+            assertEquals(
+                "carry on",
+                state.transcripts
+                    .getValue(id)
+                    .last()
+                    .content,
+            )
+        }
+
+    @Test
     fun `the landing index is the newest message plus the Approval row`() {
         // A long Transcript lands on its last message with no Approval pending.
         assertEquals(119, transcriptLastIndex(119, waitingOnApproval = false))
@@ -289,5 +383,21 @@ class SessionLifecycleTest {
         assertEquals(120, transcriptLastIndex(119, waitingOnApproval = true))
         // Nothing yet loaded: nothing to land on.
         assertEquals(0, transcriptLastIndex(0, waitingOnApproval = false))
+    }
+
+    @Test
+    fun `a refreshed Transcript follows new rows only while the view is at the bottom`() {
+        // First arrival always lands on the newest row, Approval row or not.
+        assertEquals(119, transcriptFollowIndex(landed = false, following = false, lastIndex = 120))
+        assertEquals(119, transcriptFollowIndex(landed = false, following = true, lastIndex = 120))
+
+        // Following the live Session: each append moves to the new newest row.
+        assertEquals(124, transcriptFollowIndex(landed = true, following = true, lastIndex = 125))
+
+        // Reading back: a row arriving must not yank the view to the bottom.
+        assertNull(transcriptFollowIndex(landed = true, following = false, lastIndex = 125))
+
+        // Nothing to land on yet.
+        assertNull(transcriptFollowIndex(landed = false, following = true, lastIndex = 0))
     }
 }

@@ -15,12 +15,14 @@ spotless {
     val ktlintVersion = libs.versions.ktlint.get()
     kotlin {
         target("**/*.kt")
-        targetExclude("**/build/**")
+        // Agent worktrees live inside the checkout; their files are another task's
+        // in-flight work, not this tree's sources.
+        targetExclude("**/build/**", "**/.worktrees/**")
         ktlint(ktlintVersion)
     }
     kotlinGradle {
         target("**/*.gradle.kts")
-        targetExclude("**/build/**")
+        targetExclude("**/build/**", "**/.worktrees/**")
         ktlint(ktlintVersion)
     }
 }
