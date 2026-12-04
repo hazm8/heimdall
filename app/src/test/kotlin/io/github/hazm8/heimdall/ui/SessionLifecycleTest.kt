@@ -156,11 +156,11 @@ class SessionLifecycleTest {
                     object : HermesGateway by fake {
                         override suspend fun answerApproval(
                             sessionId: String,
-                            approvalId: String,
+                            approval: PendingApproval,
                             approve: Boolean,
                         ): ApprovalResult {
                             acknowledged.await()
-                            return fake.answerApproval(sessionId, approvalId, approve)
+                            return fake.answerApproval(sessionId, approval, approve)
                         }
 
                         override suspend fun getTranscript(sessionId: String): List<AgentMessage> {
