@@ -71,6 +71,18 @@ class DashboardOrderTest {
         assertEquals(listOf("named", "unnamed"), ordered.map { it.id })
     }
 
+    @Test
+    fun `Sessions without a Project come last, even when listed first`() {
+        val ordered =
+            listOf(
+                session("unnamed", project = null),
+                session("bambi", project = "Bambi"),
+                session("hades", project = "Hades"),
+            ).dashboardOrder()
+
+        assertEquals(listOf("bambi", "hades", "unnamed"), ordered.map { it.id })
+    }
+
     private fun session(
         id: String,
         parentId: String? = null,

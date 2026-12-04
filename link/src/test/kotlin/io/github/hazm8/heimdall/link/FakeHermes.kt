@@ -13,10 +13,13 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 
 /**
- * The PC side of the seam for [BifrostConnectionTest]: it answers the seven allowlisted
+ * The PC side of the seam for [BifrostConnectionTest]: it answers the eight allowlisted
  * methods from a fixed cast and refuses everything else, the way Bifrost would.
  */
-internal class FakeHermes : WebSocketListener() {
+internal class FakeHermes(
+    /** Refuse `projects.tree` the way an older Bifrost without the method would. */
+    private val refuseProjects: Boolean = false,
+) : WebSocketListener() {
     private val cast =
         listOf(
             Row("s-1", "Companion voice pipeline", "idle", "14 passed"),
@@ -49,11 +52,18 @@ internal class FakeHermes : WebSocketListener() {
     private fun answer(
         method: String,
         session: Row?,
-    ): Any {
+    ): Any =
         listings[method]?.let { listing ->
-            return buildJsonObject { put("sessions", buildJsonArray { cast.forEach { add(listing(it)) } }) }
-        }
-        return when (method) {
+            buildJsonObject { put("sessions", buildJsonArray { cast.forEach { add(listing(it)) } }) }
+        } ?: sessionAnswer(method, session)
+
+    /** The per-Session half of [answer]: everything that is not one of the two listings. */
+    private fun sessionAnswer(
+        method: String,
+        session: Row?,
+    ): Any =
+        when (method) {
+            "projects.tree" -> projectTree()
             "session.history" -> talkingTo(session) { history(it) }
             "session.resume" -> talkingTo(session) { resumed(it) }
             "prompt.submit" ->
@@ -67,12 +77,41 @@ internal class FakeHermes : WebSocketListener() {
             "approval.respond" -> talkingTo(session) { buildJsonObject { put("resolved", JsonPrimitive(1)) } }
             else -> Refused("method not allowed")
         }
-    }
 
     private fun talkingTo(
         session: Row?,
         reply: (Row) -> JsonObject,
     ): Any = if (session == null) Refused("unknown session") else reply(session)
+
+    /** The `projects.tree` answer: Bambi claims two Sessions, the Home bucket claims the third. */
+    private fun projectTree(): Any =
+        if (refuseProjects) {
+            Refused("method not allowed")
+        } else {
+            buildJsonObject {
+                put(
+                    "projects",
+                    buildJsonArray {
+                        add(projectNode("p-bambi", "Bambi", listOf("s-1", "s-2")))
+                        add(projectNode("home", "Home", listOf("s-3"), noProject = true))
+                    },
+                )
+            }
+        }
+
+    /** One `projects.tree` node: a Project label and the Sessions it claims. */
+    private fun projectNode(
+        id: String,
+        label: String,
+        sessionIds: List<String>,
+        noProject: Boolean = false,
+    ): JsonObject =
+        buildJsonObject {
+            put("id", JsonPrimitive(id))
+            put("label", JsonPrimitive(label))
+            put("isNoProject", JsonPrimitive(noProject))
+            put("sessionIds", buildJsonArray { sessionIds.forEach { add(JsonPrimitive(it)) } })
+        }
 
     private fun history(session: Row): JsonObject =
         buildJsonObject {

@@ -4,6 +4,7 @@ import io.github.hazm8.heimdall.core.AgentMessage
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
 import io.github.hazm8.heimdall.link.protocol.ApprovalRespondResult
+import io.github.hazm8.heimdall.link.protocol.ProjectsTreeResult
 import io.github.hazm8.heimdall.link.protocol.PromptSubmitResult
 import io.github.hazm8.heimdall.link.protocol.SessionActiveListResult
 import io.github.hazm8.heimdall.link.protocol.SessionHistoryResult
@@ -48,9 +49,11 @@ internal class GatewayFailure(
  * here, it lives no longer than this connection, and nothing on the path is logged —
  * neither the token nor Session content.
  *
- * Sessions come from `session.list`, their status from `session.active_list`. This
- * connection's own calls win over both for as long as it lives, so the Dashboard sees
- * the effect of a resume, an interrupt or an Approval as soon as the call returns.
+ * Sessions come from `session.list`, their status from `session.active_list`, and the
+ * Project each one belongs to from `projects.tree` — one call per listing, so the Dashboard
+ * can group them. This connection's own calls win over all three for as long as it lives,
+ * so the Dashboard sees the effect of a resume, an interrupt or an Approval as soon as the
+ * call returns.
  *
  * shortcut: server events are ignored, so a Session that changes on the PC appears on
  * the next listing rather than immediately. Upgrade with `session.events.since`.
@@ -85,10 +88,34 @@ class BifrostConnection(
         withContext(Dispatchers.IO) {
             val stored = decode<SessionListResult>(call(GatewayMethod.SessionList)).sessions
             val active = decode<SessionActiveListResult>(call(GatewayMethod.SessionActiveList)).sessions
+            val projectOf = projectOfSession()
             val byId = active.associateBy { it.id }
             stored.map { row ->
-                row.toSession(byId[row.id], statuses[row.id]).also { sessions[it.id] = it }
+                row.toSession(byId[row.id], statuses[row.id], projectOf[row.id]).also { sessions[it.id] = it }
             }
+        }
+
+    /**
+     * Session id -> Project label, read from `projects.tree`'s own grouping once per listing.
+     *
+     * One call, because the tree answers "which Sessions belong to which Project" in one
+     * round trip and is the only method that does: `projects.list` has no membership and
+     * `projects.project_sessions` would cost one heavy call per Project. Projects change
+     * rarely and the Dashboard only lists on start and on retry, so the listing's own
+     * cadence is the refresh cadence — no cache to go stale.
+     *
+     * A refused or timed-out tree is not a failed listing: every Session keeps its null
+     * Project, and the Dashboard shows the one "No Project" group it showed before.
+     */
+    private fun projectOfSession(): Map<String, String> =
+        try {
+            decode<ProjectsTreeResult>(call(GatewayMethod.ProjectsTree))
+                .projects
+                .filterNot { it.isNoProject }
+                .flatMap { project -> project.sessionIds.orEmpty().map { it to project.label } }
+                .toMap()
+        } catch (_: GatewayFailure) {
+            emptyMap()
         }
 
     override suspend fun listLiveSessions(): List<Session> = listStoredSessions().filter { it.status.isLive }

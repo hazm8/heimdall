@@ -22,16 +22,20 @@ internal fun liveStatus(wire: String): SessionStatus =
     }
 
 /**
- * A stored Session, with the live row tracking it and any status this connection already
- * decided.
+ * A stored Session, with the live row tracking it, the Project `projects.tree` places it
+ * in, and any status this connection already decided.
  *
- * shortcut: `session.list` carries no Project, parent or Profile, so those stay empty
- * until Bifrost exposes the live tree, and a stored Session with no live row reads as
- * Idle rather than Done.
+ * `session.list` carries no Project, parent or Profile: the Project comes from the tree
+ * Bifrost was asked for alongside the listing, and a Session the tree does not claim keeps
+ * [project] null (the Dashboard's "No Project" group).
+ *
+ * shortcut: parent and Profile stay empty until Bifrost exposes the live tree, and a
+ * stored Session with no live row reads as Idle rather than Done.
  */
 internal fun SessionListRow.toSession(
     active: SessionActiveItem?,
     decided: SessionStatus?,
+    project: String?,
 ): Session {
     val status = decided ?: active?.status?.let(::liveStatus) ?: SessionStatus.Idle
     return Session(
@@ -40,7 +44,7 @@ internal fun SessionListRow.toSession(
         status = status,
         preview = preview.ifBlank { null },
         lastActiveAt = (active?.lastActive ?: startedAt).toLong(),
-        project = null,
+        project = project,
         profile = "default",
         demandsAttention = status.demandsAttention,
     )
