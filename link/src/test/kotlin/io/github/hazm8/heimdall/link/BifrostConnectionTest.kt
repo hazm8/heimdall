@@ -3,6 +3,8 @@ package io.github.hazm8.heimdall.link
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -10,6 +12,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -69,6 +72,39 @@ class BifrostConnectionTest : HermesGatewayContract() {
             // Hermes's own reason reaches the caller; naming it "unknown" here would
             // hide a resume refused for some other cause (see GLOSSARY.md:Refusal).
             assertEquals("unknown session", failure?.message)
+        }
+
+    @Test
+    fun `a submit attaches first, because the gateway refuses a connection it has not seen`() =
+        runTest {
+            // No listing or resume first: the adapter has to attach inside sendPrompt, the
+            // way the Deck's first send arrives on a fresh connection.
+            val result = gateway().sendPrompt("s-1", "hello")
+
+            assertTrue(result.success, "the gateway refused the submit: ${result.error}")
+        }
+
+    @Test
+    fun `each submit names its request, because the gateway refuses an anonymous one`() =
+        runTest {
+            val gateway = gateway()
+
+            gateway.sendPrompt("s-1", "hello")
+            val first =
+                hermes.lastSubmit
+                    ?.get("submission_id")
+                    ?.jsonPrimitive
+                    ?.contentOrNull
+            gateway.sendPrompt("s-1", "again")
+            val second =
+                hermes.lastSubmit
+                    ?.get("submission_id")
+                    ?.jsonPrimitive
+                    ?.contentOrNull
+
+            assertFalse(first.isNullOrBlank(), "the gateway answers a submit with no submission_id: invalid_params")
+            assertFalse(second.isNullOrBlank(), "the gateway answers a submit with no submission_id: invalid_params")
+            assertNotEquals(first, second, "two submits are two admissions, not one")
         }
 
     @Test

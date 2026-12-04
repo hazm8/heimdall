@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Response
@@ -32,6 +33,14 @@ internal class FakeHermes(
     /** True once the Device has said it answers server→client requests. */
     @Volatile
     var advertised: Boolean = false
+        private set
+
+    /** The Sessions this Device has attached to with `session.resume`. */
+    private val attached = mutableSetOf<String>()
+
+    /** The last `prompt.submit` params, so a test can say what the wire carried. */
+    @Volatile
+    var lastSubmit: JsonObject? = null
         private set
 
     @Volatile
@@ -76,19 +85,33 @@ internal class FakeHermes(
         )
     }
 
-    /** One handler per allowlisted method; anything else is refused the way Bifrost would. */
-    private val answers: Map<String, (Row?) -> Any> =
+    /**
+     * One handler per allowlisted method; anything else is refused the way Bifrost would.
+     * Each handler gets the params too, because `prompt.submit`'s admission rules read them.
+     */
+    private val answers: Map<String, (Row?, JsonObject?) -> Any> =
         mapOf(
-            "session.list" to { _ -> listing { it.stored() } },
-            "session.active_list" to { _ -> listing { it.active() } },
+            "session.list" to { _, _ -> listing { it.stored() } },
+            "session.active_list" to { _, _ -> listing { it.active() } },
             "client.capabilities" to
-                { _ -> buildJsonObject { put("server_requests", buildJsonArray { add(JsonPrimitive("approval")) }) } },
-            "session.history" to { session -> talkingTo(session) { history(it) } },
-            "session.resume" to { session -> talkingTo(session) { resumed(it) } },
-            "prompt.submit" to { session -> submitted(session) },
-            "session.interrupt" to { _ -> buildJsonObject { put("status", JsonPrimitive("interrupted")) } },
+                {
+                        _,
+                        _,
+                    ->
+                    buildJsonObject { put("server_requests", buildJsonArray { add(JsonPrimitive("approval")) }) }
+                },
+            "session.history" to { session, _ -> talkingTo(session) { history(it) } },
+            "session.resume" to
+                { session, _ ->
+                    talkingTo(session) { row ->
+                        attached += row.id
+                        resumed(row)
+                    }
+                },
+            "prompt.submit" to { session, params -> submitted(session, params) },
+            "session.interrupt" to { _, _ -> buildJsonObject { put("status", JsonPrimitive("interrupted")) } },
             "approval.respond" to
-                { session -> talkingTo(session) { buildJsonObject { put("resolved", JsonPrimitive(1)) } } },
+                { session, _ -> talkingTo(session) { buildJsonObject { put("resolved", JsonPrimitive(1)) } } },
         )
 
     override fun onMessage(
@@ -99,8 +122,10 @@ internal class FakeHermes(
         val request = Json.parseToJsonElement(text).jsonObject
         val method = request.getValue("method").jsonPrimitive.content
         if (method == "client.capabilities") advertised = true
-        val sessionId = (request["params"] as? JsonObject)?.get("session_id")?.jsonPrimitive?.content
-        val reply = answers[method]?.invoke(cast.firstOrNull { it.id == sessionId }) ?: Refused("method not allowed")
+        val params = request["params"] as? JsonObject
+        val sessionId = params?.get("session_id")?.jsonPrimitive?.content
+        val reply =
+            answers[method]?.invoke(cast.firstOrNull { it.id == sessionId }, params) ?: Refused("method not allowed")
         webSocket.send(frame(request["id"], reply))
     }
 
@@ -118,14 +143,32 @@ internal class FakeHermes(
         reply: (Row) -> JsonObject,
     ): Any = if (session == null) Refused("unknown session") else reply(session)
 
-    private fun submitted(session: Row?): Any =
-        promptRefusal?.let { Refused(it) }
-            ?: talkingTo(session) {
+    /**
+     * `prompt.submit` admitted the way Hermes's gateway admits it
+     * (`gateway/session_controls.py:submission()`): the connection must have attached to
+     * the Session, and the call must name its request with `submission_id` (or `input_id`).
+     * Neither rule is in the published `PromptSubmitParams`, so this fake enforces them
+     * rather than trusting the contract to.
+     */
+    private fun submitted(
+        session: Row?,
+        params: JsonObject?,
+    ): Any {
+        val requestId = ((params?.get("submission_id") ?: params?.get("input_id")) as? JsonPrimitive)?.contentOrNull
+        return when {
+            promptRefusal != null -> Refused(promptRefusal)
+            session == null -> Refused("unknown session")
+            session.id !in attached -> Refused("permission_denied")
+            requestId.isNullOrBlank() -> Refused("invalid_params")
+            else -> {
+                lastSubmit = params
                 buildJsonObject {
                     put("status", JsonPrimitive("streaming"))
                     put("user_row_id", JsonPrimitive(7))
                 }
             }
+        }
+    }
 
     private fun history(session: Row): JsonObject =
         buildJsonObject {
