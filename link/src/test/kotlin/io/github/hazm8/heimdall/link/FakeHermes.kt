@@ -87,6 +87,11 @@ internal class FakeHermes(
         )
     }
 
+    /** Close the device socket the way a restarting (or revoking) Bifrost would. */
+    fun closeSocket(reason: String = "Bifrost restarting") {
+        socket?.close(1001, reason)
+    }
+
     /**
      * One handler per allowlisted method; anything else is refused the way Bifrost would.
      * Each handler gets the params too, because `prompt.submit`'s admission rules read them.

@@ -45,6 +45,11 @@ Bifrost serves, with its wire models generated from the pinned contract in
 change that only one adapter supports fails the build instead of surfacing as a UI
 bug.
 
+`BifrostConnection` owns the socket: it replaces a dead one behind the same
+interface (backoff, then a fresh dial with the stored endpoint and token) and reports
+the link through `HermesGateway.connection`, so the screens never guess from a failed
+call whether Bifrost is there.
+
 ### Outside Gradle
 
 - `bifrost/`: the PC-side proxy, Go, built and tested with `go build` / `go test` (see

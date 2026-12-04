@@ -3,6 +3,9 @@ package io.github.hazm8.heimdall.link
 import io.github.hazm8.heimdall.core.AgentMessage
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * A seeded in-memory [HermesGateway] for the v0.1 prototype.
@@ -11,11 +14,20 @@ import io.github.hazm8.heimdall.core.SessionStatus
  * same fake transcripts, and changes are delivered to subscribers on the calling
  * thread. There is no polling and no clock to wait on, so UI and tests see the
  * effect of a call as soon as it returns.
+ *
+ * The mock data is always there, so the link is always [ConnectionState.Connected]
+ * and never revoked: nothing here reconnects.
  */
 class FakeGateway(
     private val now: () -> Long = System::currentTimeMillis,
     private val seedSize: Int = SEED_SESSIONS,
 ) : HermesGateway {
+    private val link = MutableStateFlow<ConnectionState>(ConnectionState.Connected)
+
+    override val connection: StateFlow<ConnectionState> = link.asStateFlow()
+
+    override fun tryNow() = Unit
+
     private val sessions = LinkedHashMap<String, Session>()
     private val transcripts = LinkedHashMap<String, List<AgentMessage>>()
     private val listeners = mutableListOf<(Session) -> Unit>()
