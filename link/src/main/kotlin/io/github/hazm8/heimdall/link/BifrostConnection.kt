@@ -72,12 +72,12 @@ internal class GatewayFailure(
  * so [advertise] runs before any other call.
  *
  * The socket is replaceable. OkHttp's `onFailure` and `onClosed`, a `send()` that returns
- * false and an unanswered 30 s ping all mean the socket is gone; the connection then
- * discards it — never reuses it — and dials again with the same stored endpoint and
- * token. [ReconnectBackoff] spaces the attempts, and [connection] tells the screens what
- * is happening. A revoked Device is refused at the upgrade (401) or closed with a
- * revocation reason; that is not retried, and [ConnectionState.NotConnected.Reason.Revoked]
- * sends the app back to Setup.
+ * false, an unanswered 30 s ping and a call that never comes back all mean the socket is
+ * not carrying traffic; the connection then discards it — never reuses it — and dials
+ * again with the same stored endpoint and token. [ReconnectBackoff] spaces the attempts,
+ * and [connection] tells the screens what is happening. A revoked Device is refused at
+ * the upgrade (401) or closed with a revocation reason; that is not retried, and
+ * [ConnectionState.NotConnected.Reason.Revoked] sends the app back to Setup.
  *
  * shortcut: `sessions.changed` is a bare "refetch the list" signal with no status in it,
  * so this adapter ignores it and the app re-lists on a clock instead.
@@ -88,6 +88,8 @@ class BifrostConnection private constructor(
     private val backoff: ReconnectBackoff,
     private val scope: CoroutineScope,
     httpClient: OkHttpClient,
+    /** How long one call waits for its reply before the socket is judged silent. */
+    private val rpcTimeoutMillis: Long = RPC_TIMEOUT_MILLIS,
 ) : HermesGateway {
     /** The two stored values are all a dial needs: no new credential, no new pairing. */
     constructor(endpoint: String, deviceToken: String) : this(
@@ -104,7 +106,8 @@ class BifrostConnection private constructor(
         deviceToken: String,
         backoff: ReconnectBackoff,
         scope: CoroutineScope,
-    ) : this(endpoint, deviceToken, backoff, scope, defaultClient())
+        rpcTimeoutMillis: Long = RPC_TIMEOUT_MILLIS,
+    ) : this(endpoint, deviceToken, backoff, scope, defaultClient(), rpcTimeoutMillis)
 
     /**
      * Bifrost mints an upstream ticket before it upgrades this socket, and minting
@@ -613,7 +616,7 @@ class BifrostConnection private constructor(
             val reply = CompletableFuture<JsonElement>()
             pending[id] = reply
             if (target.send(frame)) {
-                return awaitReply(id, reply, method)
+                return awaitReply(id, reply, target, method)
             }
             pending.remove(id)
             socketLost(target, "Bifrost closed the socket", revoked = false)
@@ -622,15 +625,29 @@ class BifrostConnection private constructor(
         }
     }
 
-    /** Wait for one call's reply, then stop tracking it whatever happened. */
+    /**
+     * Wait for one call's reply, then stop tracking it whatever happened.
+     *
+     * A reply that never comes condemns the socket. The socket is then discarded and
+     * replaced by the dial loop, so the next call — the Dashboard's own re-list, or the
+     * user's Try now — is carried by a new upstream connection instead of inheriting the
+     * silence. Leaving a silent socket in place is what stranded a cold Thor on "Not
+     * connected" with a Retry that reused the same socket (#59).
+     */
     private fun awaitReply(
         id: Long,
         reply: CompletableFuture<JsonElement>,
+        target: WebSocket,
         method: GatewayMethod,
     ): JsonElement {
         try {
-            return runCatching { reply.get(RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
-                .getOrElse { failure -> throw replyFailure(failure, method) }
+            return runCatching { reply.get(rpcTimeoutMillis, TimeUnit.MILLISECONDS) }
+                .getOrElse { failure ->
+                    if (failure is TimeoutException) {
+                        socketLost(target, "Bifrost did not answer ${method.wire}", revoked = false)
+                    }
+                    throw replyFailure(failure, method)
+                }
         } finally {
             pending.remove(id)
         }
@@ -867,8 +884,13 @@ class BifrostConnection private constructor(
     private class DeviceRevoked : Exception(REVOKED_REASON)
 
     private companion object {
-        /** A stuck Bifrost must not wedge the UI; the call fails and the caller shows why. */
-        const val RPC_TIMEOUT_SECONDS = 15L
+        /**
+         * A call's reply budget. The upstream answers `session.list` in single-digit
+         * milliseconds even on a freshly minted socket (measured over 12 cold dials, see
+         * #59), so this ceiling is not there to accommodate a slow answer: it is there so
+         * a socket that has stopped carrying replies is noticed and replaced promptly.
+         */
+        const val RPC_TIMEOUT_MILLIS = 15_000L
 
         /** The handshake waits for Bifrost to mint an upstream ticket; see [client]. */
         const val WS_READ_TIMEOUT_SECONDS = 30L
