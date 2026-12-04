@@ -4,6 +4,12 @@
 extract of Hermes's own contract (`apps/shared/src/gateway-contract.openrpc.json`): the
 methods Heimdall sends, plus every schema their results reach.
 
+Hermes's contract describes two surfaces with the same wire name: the legacy TUI
+dispatcher (`methods`) and the session authority the Thor actually reaches on `/api/ws`
+(`x-canonical-methods`). `generate.py` pins the authority's shape for the methods in
+`AUTHORITY_SHAPES` and the legacy one for the rest; moving another method is a change to
+that set, not a hand edit of the extract.
+
 `generate.py` turns that extract into the Kotlin models under
 `link/build/generated/protocol`. Every build regenerates them (`:link:generateProtocol`),
 so they cannot drift from the contract and are never edited.

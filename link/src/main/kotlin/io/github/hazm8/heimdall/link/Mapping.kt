@@ -1,6 +1,7 @@
 package io.github.hazm8.heimdall.link
 
 import io.github.hazm8.heimdall.core.AgentMessage
+import io.github.hazm8.heimdall.core.PendingApproval
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
 import io.github.hazm8.heimdall.link.protocol.SessionActiveItem
@@ -26,7 +27,7 @@ internal fun liveStatus(wire: String): SessionStatus =
  *
  * A pending Approval outranks both: it is the only thing that makes an answer possible,
  * and `session.active_list` reports the Session as `waiting` while it pends without ever
- * naming the request. See [BifrostConnection] for where that id comes from.
+ * naming the request. See [BifrostConnection] for where that Approval comes from.
  *
  * shortcut: `session.list` carries no Project, parent or Profile, so those stay empty
  * until Bifrost exposes the live tree, and a stored Session with no live row reads as
@@ -35,11 +36,11 @@ internal fun liveStatus(wire: String): SessionStatus =
 internal fun SessionListRow.toSession(
     active: SessionActiveItem?,
     decided: SessionStatus?,
-    approvalId: String? = null,
+    pendingApproval: PendingApproval? = null,
 ): Session {
     val status =
         when {
-            approvalId != null -> SessionStatus.Waiting
+            pendingApproval != null -> SessionStatus.Waiting
             decided != null -> decided
             else -> active?.status?.let(::liveStatus) ?: SessionStatus.Idle
         }
@@ -49,7 +50,7 @@ internal fun SessionListRow.toSession(
         status = status,
         preview = preview.ifBlank { null },
         lastActiveAt = (active?.lastActive ?: startedAt).toLong(),
-        approvalId = approvalId,
+        pendingApproval = pendingApproval,
         project = null,
         profile = "default",
         demandsAttention = status.demandsAttention,

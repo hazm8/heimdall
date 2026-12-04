@@ -27,8 +27,8 @@ data class Session(
     val lastActiveAt: Long? = null,
     /** Parent session ID for subagents. Opaque to the UI. */
     val parentId: String? = null,
-    /** Optional pending approval ID. Hermes may queue several; we show the oldest. */
-    val approvalId: String? = null,
+    /** The Approval this Session is waiting on, if any. Hermes may queue several; we show the oldest. */
+    val pendingApproval: PendingApproval? = null,
     /** The Project this Session belongs to, as Hermes reports it. Null until Hermes says. */
     val project: String? = null,
     /** The Hermes Profile running this Session; the Transcript stub names the agent by it. */

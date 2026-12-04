@@ -8,19 +8,19 @@
  "methods": [
   {
    "name": "approval.respond",
-   "summary": "Deliver the user's decision on a dangerous command (falls back to durable identity on a stale sid).",
+   "summary": "",
    "params": [
     {
      "name": "params",
      "schema": {
-      "$ref": "#/components/schemas/ApprovalRespondParams"
+      "$ref": "#/components/schemas/CanonicalApprovalParams"
      }
     }
    ],
    "result": {
     "name": "result",
     "schema": {
-     "$ref": "#/components/schemas/ApprovalRespondResult"
+     "$ref": "#/components/schemas/PromptResponseResult"
     }
    }
   },
@@ -134,57 +134,990 @@
   },
   {
    "name": "session.resume",
-   "summary": "Attach to a stored session: reuse it if live here, else lazy / deferred / cold / eager rebuild.",
+   "summary": "",
    "params": [
     {
      "name": "params",
      "schema": {
-      "$ref": "#/components/schemas/SessionResumeParams"
+      "$ref": "#/components/schemas/CanonicalResumeParams"
      }
     }
    ],
    "result": {
     "name": "result",
     "schema": {
-     "$ref": "#/components/schemas/SessionResumeResult"
+     "$ref": "#/components/schemas/CanonicalSnapshot"
     }
    }
   }
  ],
  "components": {
   "schemas": {
-   "ApprovalRespondResult": {
+   "CanonicalClientLabel": {
     "additionalProperties": false,
+    "description": "The client a session's creator declared itself as (``session.create`` ``client``); ``kind`` only\nwhen it named one this owner knows.",
     "properties": {
-     "resolved": {
-      "title": "Resolved",
-      "type": "integer"
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Version"
+     },
+     "kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Kind"
      }
     },
     "required": [
-     "resolved"
+     "name"
     ],
-    "title": "ApprovalRespondResult",
+    "title": "CanonicalClientLabel",
     "type": "object"
    },
-   "AutoContinue": {
+   "CanonicalPendingAdmission": {
     "additionalProperties": false,
-    "description": "A crash-interrupted turn was scheduled to continue right after this resume.",
     "properties": {
-     "attempt": {
-      "title": "Attempt",
+     "admission_id": {
+      "title": "Admission Id",
+      "type": "string"
+     },
+     "ref": {
+      "$ref": "#/components/schemas/CanonicalSessionRef"
+     },
+     "sequence": {
+      "title": "Sequence",
       "type": "integer"
      },
-     "interrupted_at": {
-      "title": "Interrupted At",
-      "type": "number"
+     "status": {
+      "enum": [
+       "queued",
+       "started",
+       "unknown",
+       "terminal"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "outcome": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outcome"
+     },
+     "authority_epoch": {
+      "title": "Authority Epoch",
+      "type": "integer"
+     },
+     "execution_generation": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Execution Generation"
+     },
+     "input_id": {
+      "title": "Input Id",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "controls": {
+      "anyOf": [
+       {
+        "items": {
+         "enum": [
+          "steer",
+          "replace"
+         ],
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Controls"
+     },
+     "steering": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Steering"
+     },
+     "client": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CanonicalClientLabel"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "automation": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Automation"
+     },
+     "display_kind": {
+      "anyOf": [
+       {
+        "const": "hidden",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Display Kind"
      }
     },
     "required": [
-     "attempt",
-     "interrupted_at"
+     "admission_id",
+     "ref",
+     "sequence",
+     "status",
+     "outcome",
+     "authority_epoch",
+     "execution_generation",
+     "input_id",
+     "text"
     ],
-    "title": "AutoContinue",
+    "title": "CanonicalPendingAdmission",
+    "type": "object"
+   },
+   "CanonicalPendingPrompt": {
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "enum": [
+       "approval",
+       "clarify"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "prompt_id": {
+      "title": "Prompt Id",
+      "type": "string"
+     },
+     "execution_generation": {
+      "title": "Execution Generation",
+      "type": "integer"
+     },
+     "choices": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Choices",
+      "type": "array"
+     },
+     "command": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Command"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Description"
+     },
+     "edit": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Edit"
+     },
+     "question": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Question"
+     },
+     "multi_select": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Multi Select"
+     },
+     "timeout_s": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Timeout S"
+     }
+    },
+    "required": [
+     "kind",
+     "prompt_id",
+     "execution_generation",
+     "choices"
+    ],
+    "title": "CanonicalPendingPrompt",
+    "type": "object"
+   },
+   "CanonicalSessionRef": {
+    "additionalProperties": false,
+    "properties": {
+     "profile_id": {
+      "title": "Profile Id",
+      "type": "string"
+     },
+     "session_id": {
+      "title": "Session Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "profile_id",
+     "session_id"
+    ],
+    "title": "CanonicalSessionRef",
+    "type": "object"
+   },
+   "CanonicalSnapshot": {
+    "additionalProperties": false,
+    "properties": {
+     "session_id": {
+      "title": "Session Id",
+      "type": "string"
+     },
+     "stored_session_id": {
+      "title": "Stored Session Id",
+      "type": "string"
+     },
+     "messages": {
+      "items": {
+       "$ref": "#/components/schemas/TranscriptMessage"
+      },
+      "title": "Messages",
+      "type": "array"
+     },
+     "messages_omitted": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Messages Omitted"
+     },
+     "display_messages": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/TranscriptMessage"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Display Messages"
+     },
+     "message_count": {
+      "title": "Message Count",
+      "type": "integer"
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     },
+     "authority_epoch": {
+      "title": "Authority Epoch",
+      "type": "integer"
+     },
+     "replay_epoch": {
+      "title": "Replay Epoch",
+      "type": "string"
+     },
+     "last_sequence": {
+      "title": "Last Sequence",
+      "type": "integer"
+     },
+     "subscription_id": {
+      "title": "Subscription Id",
+      "type": "string"
+     },
+     "revision": {
+      "title": "Revision",
+      "type": "integer"
+     },
+     "execution_generation": {
+      "title": "Execution Generation",
+      "type": "integer"
+     },
+     "pending": {
+      "items": {
+       "$ref": "#/components/schemas/CanonicalPendingAdmission"
+      },
+      "title": "Pending",
+      "type": "array"
+     },
+     "prompts": {
+      "items": {
+       "$ref": "#/components/schemas/CanonicalPendingPrompt"
+      },
+      "title": "Prompts",
+      "type": "array"
+     },
+     "info": {
+      "$ref": "#/components/schemas/CanonicalSnapshotInfo"
+     },
+     "pending_connection": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ConnectionRequestPayload"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "todo_state": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TodoState"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "open_requests": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/OpenRequestEntry"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Open Requests"
+     }
+    },
+    "required": [
+     "session_id",
+     "stored_session_id",
+     "messages",
+     "message_count",
+     "running",
+     "authority_epoch",
+     "replay_epoch",
+     "last_sequence",
+     "subscription_id",
+     "revision",
+     "execution_generation",
+     "pending",
+     "prompts",
+     "info"
+    ],
+    "title": "CanonicalSnapshot",
+    "type": "object"
+   },
+   "CanonicalSnapshotInfo": {
+    "additionalProperties": false,
+    "properties": {
+     "provider": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Provider"
+     },
+     "tools": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Tools"
+     },
+     "skills": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Skills"
+     },
+     "mcp_servers": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/McpServerStatus"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Mcp Servers"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Version"
+     },
+     "release_date": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Release Date"
+     },
+     "update_behind": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Update Behind"
+     },
+     "update_command": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Update Command"
+     },
+     "branch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Branch"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ProjectRef"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "system_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "System Prompt"
+     },
+     "context_length": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Context Length"
+     },
+     "enabled_toolsets": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Enabled Toolsets"
+     },
+     "tool_availability": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Tool Availability"
+     },
+     "tool_availability_warnings": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Tool Availability Warnings"
+     },
+     "unknown_toolsets": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Unknown Toolsets"
+     },
+     "usage": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Usage"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "desktop_protocol": {
+      "const": "hermes-gateway-v1",
+      "title": "Desktop Protocol",
+      "type": "string"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Source"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Model"
+     },
+     "lazy": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Lazy"
+     },
+     "profile_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Profile Id"
+     },
+     "profile_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Profile Name"
+     },
+     "cwd": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Cwd"
+     },
+     "edit_approval_policy": {
+      "anyOf": [
+       {
+        "enum": [
+         "ask",
+         "workspace_session",
+         "session"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Edit Approval Policy"
+     },
+     "launch_request": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Launch Request"
+     },
+     "client": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CanonicalClientLabel"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "reasoning_effort": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Reasoning Effort"
+     },
+     "reasoning_effort_wire": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Reasoning Effort Wire"
+     },
+     "service_tier": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Service Tier"
+     },
+     "fast": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Fast"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Title"
+     },
+     "archived": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Archived"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Started At"
+     },
+     "last_active_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Last Active At"
+     },
+     "yolo": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Yolo"
+     },
+     "api_mode": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Api Mode"
+     },
+     "tool_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Tool Count"
+     },
+     "credential_hint": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Credential Hint"
+     },
+     "config_warning": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Config Warning"
+     }
+    },
+    "required": [
+     "desktop_protocol"
+    ],
+    "title": "CanonicalSnapshotInfo",
     "type": "object"
    },
    "CatalogAppState": {
@@ -949,133 +1882,6 @@
     "title": "ConnectionTargetState",
     "type": "string"
    },
-   "InflightTurn": {
-    "additionalProperties": false,
-    "description": "``session_auto_continue._inflight_snapshot``: the live (or retained failed) turn a reconnecting\nclient rebuilds its bubbles from.",
-    "properties": {
-     "assistant": {
-      "default": "",
-      "title": "Assistant",
-      "type": "string"
-     },
-     "streaming": {
-      "default": false,
-      "title": "Streaming",
-      "type": "boolean"
-     },
-     "user": {
-      "default": "",
-      "title": "User",
-      "type": "string"
-     },
-     "display_kind": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Display Kind"
-     },
-     "display_metadata": {
-      "anyOf": [
-       {
-        "additionalProperties": true,
-        "type": "object"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Display Metadata"
-     },
-     "corrections": {
-      "anyOf": [
-       {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Corrections"
-     },
-     "correction_offsets": {
-      "anyOf": [
-       {
-        "items": {
-         "type": "integer"
-        },
-        "type": "array"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Correction Offsets"
-     },
-     "error": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Error"
-     },
-     "status": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Status"
-     },
-     "recoverable": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Recoverable"
-     },
-     "error_surface": {
-      "anyOf": [
-       {
-        "additionalProperties": true,
-        "type": "object"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Error Surface"
-     }
-    },
-    "title": "InflightTurn",
-    "type": "object"
-   },
    "InstallPhase": {
     "description": "The slow steps of an install, as ids; the desktop catalog card words them in its own language.",
     "enum": [
@@ -1180,140 +1986,6 @@
     "title": "OpenRequestEntry",
     "type": "object"
    },
-   "PendingApproval": {
-    "additionalProperties": true,
-    "description": "One unresolved ``approval/gate.py`` gateway queue entry as ``server._approval_request_payload``\nrenders it (command redacted; ``choices`` precomputed). The key set is owned by the approval tool.",
-    "properties": {
-     "request_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Request Id"
-     },
-     "command": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Command"
-     },
-     "description": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Description"
-     },
-     "pattern_key": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Pattern Key"
-     },
-     "pattern_keys": {
-      "anyOf": [
-       {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Pattern Keys"
-     },
-     "allow_permanent": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Allow Permanent"
-     },
-     "allow_session": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Allow Session"
-     },
-     "smart_denied": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Smart Denied"
-     },
-     "choices": {
-      "anyOf": [
-       {
-        "items": {
-         "type": "string"
-        },
-        "type": "array"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Choices"
-     },
-     "tool_name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Tool Name"
-     }
-    },
-    "title": "PendingApproval",
-    "type": "object"
-   },
    "PlanGauge": {
     "additionalProperties": false,
     "description": "``gateway/session_usage.py::plan_gauge``: a window plan's allowance for the status bar.",
@@ -1386,6 +2058,29 @@
      "name"
     ],
     "title": "ProjectRef",
+    "type": "object"
+   },
+   "PromptResponseResult": {
+    "additionalProperties": false,
+    "properties": {
+     "status": {
+      "enum": [
+       "resolved",
+       "already_resolved"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "prompt_id": {
+      "title": "Prompt Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "prompt_id"
+    ],
+    "title": "PromptResponseResult",
     "type": "object"
    },
    "PromptSubmitResult": {
@@ -1520,20 +2215,6 @@
     ],
     "title": "PromptSubmitStatus",
     "type": "string"
-   },
-   "QueuedPrompt": {
-    "additionalProperties": false,
-    "properties": {
-     "user": {
-      "title": "User",
-      "type": "string"
-     }
-    },
-    "required": [
-     "user"
-    ],
-    "title": "QueuedPrompt",
-    "type": "object"
    },
    "SessionActiveItem": {
     "additionalProperties": false,
@@ -1773,465 +2454,6 @@
      "id"
     ],
     "title": "SessionListRow",
-    "type": "object"
-   },
-   "SessionLiveInfo": {
-    "additionalProperties": true,
-    "description": "``tui_gateway/server.py::_session_info`` \u2014 the ``session.info`` event and the ``info`` field of\n``session.create`` / ``session.resume`` / ``session.activate`` results.",
-    "properties": {
-     "model": {
-      "default": "",
-      "title": "Model",
-      "type": "string"
-     },
-     "provider": {
-      "default": "",
-      "title": "Provider",
-      "type": "string"
-     },
-     "reasoning_effort": {
-      "default": "",
-      "title": "Reasoning Effort",
-      "type": "string"
-     },
-     "reasoning_effort_wire": {
-      "default": "",
-      "title": "Reasoning Effort Wire",
-      "type": "string"
-     },
-     "service_tier": {
-      "default": "",
-      "title": "Service Tier",
-      "type": "string"
-     },
-     "fast": {
-      "default": false,
-      "title": "Fast",
-      "type": "boolean"
-     },
-     "yolo": {
-      "default": false,
-      "title": "Yolo",
-      "type": "boolean"
-     },
-     "approval_mode": {
-      "default": "manual",
-      "title": "Approval Mode",
-      "type": "string"
-     },
-     "tools": {
-      "additionalProperties": {
-       "items": {
-        "type": "string"
-       },
-       "type": "array"
-      },
-      "title": "Tools",
-      "type": "object"
-     },
-     "skills": {
-      "additionalProperties": {
-       "items": {
-        "type": "string"
-       },
-       "type": "array"
-      },
-      "title": "Skills",
-      "type": "object"
-     },
-     "cwd": {
-      "default": "",
-      "title": "Cwd",
-      "type": "string"
-     },
-     "branch": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Branch"
-     },
-     "project": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/ProjectRef"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null
-     },
-     "terminal_backend": {
-      "default": "",
-      "title": "Terminal Backend",
-      "type": "string"
-     },
-     "personality": {
-      "default": "",
-      "title": "Personality",
-      "type": "string"
-     },
-     "running": {
-      "default": false,
-      "title": "Running",
-      "type": "boolean"
-     },
-     "turn_started_at": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Turn Started At"
-     },
-     "title": {
-      "default": "",
-      "title": "Title",
-      "type": "string"
-     },
-     "stored_session_id": {
-      "default": "",
-      "title": "Stored Session Id",
-      "type": "string"
-     },
-     "desktop_contract": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Desktop Contract"
-     },
-     "version": {
-      "default": "",
-      "title": "Version",
-      "type": "string"
-     },
-     "release_date": {
-      "default": "",
-      "title": "Release Date",
-      "type": "string"
-     },
-     "update_behind": {
-      "anyOf": [
-       {},
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Update Behind"
-     },
-     "update_command": {
-      "default": "",
-      "title": "Update Command",
-      "type": "string"
-     },
-     "usage": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/Usage"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null
-     },
-     "profile_name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Profile Name"
-     },
-     "mcp_servers": {
-      "items": {
-       "$ref": "#/components/schemas/McpServerStatus"
-      },
-      "title": "Mcp Servers",
-      "type": "array"
-     },
-     "system_prompt": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "System Prompt"
-     },
-     "credential_warning": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Credential Warning"
-     },
-     "lazy": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Lazy"
-     }
-    },
-    "title": "SessionLiveInfo",
-    "type": "object"
-   },
-   "SessionResumeResult": {
-    "additionalProperties": false,
-    "properties": {
-     "session_id": {
-      "title": "Session Id",
-      "type": "string"
-     },
-     "message_count": {
-      "title": "Message Count",
-      "type": "integer"
-     },
-     "messages": {
-      "items": {
-       "$ref": "#/components/schemas/TranscriptMessage"
-      },
-      "title": "Messages",
-      "type": "array"
-     },
-     "info": {
-      "$ref": "#/components/schemas/SessionLiveInfo"
-     },
-     "stored_session_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Stored Session Id"
-     },
-     "resumed": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Resumed"
-     },
-     "session_key": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Session Key"
-     },
-     "messages_omitted": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Messages Omitted"
-     },
-     "hydrating": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Hydrating"
-     },
-     "running": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Running"
-     },
-     "turn_started_at": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Turn Started At"
-     },
-     "started_at": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Started At"
-     },
-     "status": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Status"
-     },
-     "inflight": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/InflightTurn"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null
-     },
-     "queued": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/QueuedPrompt"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null
-     },
-     "pending_approval": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/PendingApproval"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null
-     },
-     "open_requests": {
-      "anyOf": [
-       {
-        "items": {
-         "$ref": "#/components/schemas/OpenRequestEntry"
-        },
-        "type": "array"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null,
-      "title": "Open Requests"
-     },
-     "pending_connection": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/ConnectionRequestPayload"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null
-     },
-     "todo_state": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/TodoState"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null
-     },
-     "auto_continue": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/AutoContinue"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": null
-     }
-    },
-    "required": [
-     "session_id",
-     "message_count",
-     "messages",
-     "info"
-    ],
-    "title": "SessionResumeResult",
     "type": "object"
    },
    "TodoState": {

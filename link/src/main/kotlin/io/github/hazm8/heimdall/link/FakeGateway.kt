@@ -1,6 +1,7 @@
 package io.github.hazm8.heimdall.link
 
 import io.github.hazm8.heimdall.core.AgentMessage
+import io.github.hazm8.heimdall.core.PendingApproval
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
 
@@ -29,7 +30,14 @@ class FakeGateway(
             // own block, so cycle 2's Subagents attach to cycle 2's parents.
             val blockBase = index - (index % SEEDS.size)
             val title = if (index == 0) seed.title else "${seed.title} $index"
-            val approvalId = if (status == SessionStatus.Waiting) "approval-$index" else null
+            val pendingApproval =
+                if (status ==
+                    SessionStatus.Waiting
+                ) {
+                    PendingApproval("approval-$index", executionGeneration = 1)
+                } else {
+                    null
+                }
             val session =
                 Session(
                     id = id,
@@ -38,7 +46,7 @@ class FakeGateway(
                     preview = seed.preview,
                     lastActiveAt = now() - index * ACTIVITY_STEP_MS,
                     parentId = seed.parentIndex?.let { sessionId(blockBase + it) },
-                    approvalId = approvalId,
+                    pendingApproval = pendingApproval,
                     project = seed.project,
                     profile = SEED_PROFILES[index % SEED_PROFILES.size],
                     demandsAttention = status.demandsAttention,
@@ -86,7 +94,7 @@ class FakeGateway(
 
     override suspend fun answerApproval(
         sessionId: String,
-        approvalId: String,
+        approval: PendingApproval,
         approve: Boolean,
     ): ApprovalResult {
         val session =
@@ -96,8 +104,8 @@ class FakeGateway(
         // shortcut: approving lets the agent carry on (Working); denying leaves it with
         // nothing to do (Idle). Hermes's own semantics arrive with the Bifrost adapter.
         val decided = if (approve) SessionStatus.Working else SessionStatus.Idle
-        update(session.withStatus(decided).copy(approvalId = null))
-        return ApprovalResult(success = true, approvalId = approvalId)
+        update(session.withStatus(decided).copy(pendingApproval = null))
+        return ApprovalResult(success = true, approvalId = approval.promptId)
     }
 
     override suspend fun subscribeToChanges(onChange: (Session) -> Unit): () -> Unit {

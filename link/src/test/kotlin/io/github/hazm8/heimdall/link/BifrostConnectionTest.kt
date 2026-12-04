@@ -1,8 +1,10 @@
 package io.github.hazm8.heimdall.link
 
+import io.github.hazm8.heimdall.core.PendingApproval
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -10,6 +12,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -92,23 +95,133 @@ class BifrostConnectionTest : HermesGatewayContract() {
         }
 
     @Test
-    fun `an Approval raised on the PC reaches the Deck with the id it must answer`() =
+    fun `an Approval raised on the PC reaches the Deck with the prompt it must answer`() =
         runTest {
             val gateway = gateway()
-            val reached = CompletableFuture<Session>()
-            gateway.subscribeToChanges { if (it.approvalId == REQUEST_ID) reached.complete(it) }
             gateway.listStoredSessions()
 
-            hermes.raiseApproval("s-2", REQUEST_ID)
+            val session = raiseAndAwait(gateway, WAITING)
 
-            val session = reached.get(CALLBACK_SECONDS, TimeUnit.SECONDS)
             assertEquals(SessionStatus.Waiting, session.status)
-            assertEquals(REQUEST_ID, session.approvalId)
+            assertEquals(PendingApproval(APPROVAL_ID, FakeHermes.GENERATION), session.pendingApproval)
         }
+
+    @Test
+    fun `Approving answers approval respond with the authority's exact key set and once`() =
+        runTest {
+            val gateway = gateway()
+            gateway.listStoredSessions()
+            val approved = raiseAndAwait(gateway, WAITING)
+
+            val result = gateway.answerApproval(WAITING, approved.pendingApproval!!, approve = true)
+
+            assertTrue(result.success, result.error)
+            // AuthorityConnection.respond refuses any key set but this one (invalid_params),
+            // so an extra or missing key is a refusal, not a lenient answer.
+            assertEquals(CANONICAL_APPROVAL_PARAMS, hermes.answered?.keys)
+            assertEquals(
+                WAITING,
+                hermes.answered
+                    ?.get("session_id")
+                    ?.jsonPrimitive
+                    ?.content,
+            )
+            assertEquals(
+                APPROVAL_ID,
+                hermes.answered
+                    ?.get("prompt_id")
+                    ?.jsonPrimitive
+                    ?.content,
+            )
+            assertEquals(
+                "3",
+                hermes.answered
+                    ?.get("execution_generation")
+                    ?.jsonPrimitive
+                    ?.content,
+            )
+            // "approve" is not one of the authority's choices; allow-once is "once".
+            assertEquals(
+                "once",
+                hermes.answered
+                    ?.get("choice")
+                    ?.jsonPrimitive
+                    ?.content,
+            )
+        }
+
+    @Test
+    fun `Denying answers with the authority's deny choice`() =
+        runTest {
+            val gateway = gateway()
+            gateway.listStoredSessions()
+            val waiting = raiseAndAwait(gateway, WAITING)
+
+            gateway.answerApproval(WAITING, waiting.pendingApproval!!, approve = false)
+
+            assertEquals(
+                "deny",
+                hermes.answered
+                    ?.get("choice")
+                    ?.jsonPrimitive
+                    ?.content,
+            )
+        }
+
+    @Test
+    fun `approval settled clears the Approval the Deck is showing`() =
+        runTest {
+            val gateway = gateway()
+            gateway.listStoredSessions()
+            raiseAndAwait(gateway, WAITING)
+
+            val cleared = CompletableFuture<Session>()
+            gateway.subscribeToChanges { if (it.id == WAITING && it.pendingApproval == null) cleared.complete(it) }
+            hermes.settleApproval(WAITING, APPROVAL_ID)
+
+            val session = cleared.get(CALLBACK_SECONDS, TimeUnit.SECONDS)
+            assertNotEquals(SessionStatus.Waiting, session.status, "the Approval is gone, so Waiting is over")
+        }
+
+    @Test
+    fun `an Approval already pending when the Session is attached still reaches the Deck`() =
+        runTest {
+            server.shutdown()
+            val approval = PendingApproval(APPROVAL_ID, FakeHermes.GENERATION)
+            server = serve(FakeHermes(pendingOnResume = mapOf(WAITING to approval)))
+
+            val attached = BifrostConnection(server.url("/").toString(), DEVICE_TOKEN).listStoredSessions()
+
+            // The resume snapshot's `prompts` names it; the Session is Waiting and answerable.
+            val waiting = attached.first { it.id == WAITING }
+            assertEquals(SessionStatus.Waiting, waiting.status)
+            assertEquals(approval, waiting.pendingApproval)
+        }
+
+    /** The Session [sessionId] after an Approval for it is raised, as its subscribers see it. */
+    private suspend fun raiseAndAwait(
+        gateway: HermesGateway,
+        sessionId: String,
+    ): Session {
+        val reached = CompletableFuture<Session>()
+        gateway.subscribeToChanges {
+            if (it.id == sessionId &&
+                it.pendingApproval?.promptId == APPROVAL_ID
+            ) {
+                reached.complete(it)
+            }
+        }
+        hermes.raiseApproval(sessionId, APPROVAL_ID)
+        return reached.get(CALLBACK_SECONDS, TimeUnit.SECONDS)
+    }
 
     private companion object {
         const val DEVICE_TOKEN = "test-device-token"
-        const val REQUEST_ID = "req-7"
+        const val WAITING = "s-2"
+        const val APPROVAL_ID = "req-7"
         const val CALLBACK_SECONDS = 5L
+
+        /** Exactly what the session authority answers `approval.respond` with. */
+        val CANONICAL_APPROVAL_PARAMS = setOf("session_id", "execution_generation", "prompt_id", "choice")
     }
 }

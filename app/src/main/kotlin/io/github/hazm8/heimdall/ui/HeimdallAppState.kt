@@ -225,9 +225,9 @@ class HeimdallAppState(
     /** Answer the Selection's pending Approval, once. See GLOSSARY.md:Approval. */
     fun answerApproval(approve: Boolean) {
         val session = selection() ?: return
-        val approvalId = session.approvalId ?: return
+        val approval = session.pendingApproval ?: return
         scope.launch {
-            val result = gateway.answerApproval(session.id, approvalId, approve)
+            val result = gateway.answerApproval(session.id, approval, approve)
             record(session.id, Refusal.Call.Approval, success = result.success, reason = result.error)
             loadTranscript(session.id)
         }
@@ -337,7 +337,7 @@ private const val REFUSAL_TAG = "Heimdall.Gateway"
 fun Session.canInterrupt(): Boolean = status == SessionStatus.Working
 
 /** True when the Selection has an Approval waiting on the user. */
-fun Session.isWaitingOnApproval(): Boolean = status == SessionStatus.Waiting && approvalId != null
+fun Session.isWaitingOnApproval(): Boolean = status == SessionStatus.Waiting && pendingApproval != null
 
 /** How long the Selection must rest before its Transcript is prefetched. */
 internal const val PREFETCH_DEBOUNCE_MS = 300L
