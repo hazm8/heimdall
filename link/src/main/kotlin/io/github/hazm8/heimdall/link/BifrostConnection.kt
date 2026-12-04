@@ -4,6 +4,7 @@ import io.github.hazm8.heimdall.core.AgentMessage
 import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
 import io.github.hazm8.heimdall.link.protocol.ApprovalRespondResult
+import io.github.hazm8.heimdall.link.protocol.ProjectsTreeResult
 import io.github.hazm8.heimdall.link.protocol.PromptSubmitResult
 import io.github.hazm8.heimdall.link.protocol.SessionActiveListResult
 import io.github.hazm8.heimdall.link.protocol.SessionHistoryResult
@@ -48,9 +49,11 @@ internal class GatewayFailure(
  * here, it lives no longer than this connection, and nothing on the path is logged —
  * neither the token nor Session content.
  *
- * Sessions come from `session.list`, their status from `session.active_list`. This
- * connection's own calls win over both for as long as it lives, so the Dashboard sees
- * the effect of a resume, an interrupt or an Approval as soon as the call returns.
+ * Sessions come from `session.list`, their status from `session.active_list`, and the
+ * Project each one belongs to from `projects.tree` (read at most once every
+ * [PROJECTS_TTL_MS]), so the Dashboard can group them. This connection's own calls win
+ * over all of them for as long as it lives, so the Dashboard sees the effect of a resume,
+ * an interrupt or an Approval as soon as the call returns.
  *
  * An Approval is the one thing Hermes does not put in either listing. It announces one
  * once, with a server→client JSON-RPC request named `approval`, and only to the clients
@@ -99,6 +102,11 @@ class BifrostConnection(
     /** Live Sessions this socket has already joined, so an Approval on one can reach us. */
     private val attached = ConcurrentHashMap.newKeySet<String>()
 
+    /** The Project grouping, and when it was read; see [projectOfSession]. */
+    @Volatile private var projectsBySession: Map<String, String> = emptyMap()
+
+    @Volatile private var projectsReadAt = 0L
+
     /** Connects on the first call, so constructing a connection never blocks or fails. */
     private val socket: WebSocket by lazy { connect() }
 
@@ -106,12 +114,47 @@ class BifrostConnection(
         withContext(Dispatchers.IO) {
             val stored = decode<SessionListResult>(call(GatewayMethod.SessionList)).sessions
             val active = decode<SessionActiveListResult>(call(GatewayMethod.SessionActiveList)).sessions
+            val projectOf = projectOfSession()
             val byId = active.associateBy { it.id }
             joinLive(active.map { it.id })
             stored.map { row ->
-                row.toSession(byId[row.id], statuses[row.id], approvals[row.id]).also { sessions[it.id] = it }
+                row
+                    .toSession(byId[row.id], statuses[row.id], approvals[row.id], projectOf[row.id])
+                    .also { sessions[it.id] = it }
             }
         }
+
+    /**
+     * Session id -> Project label, from `projects.tree`'s own grouping, re-read at most once
+     * every [PROJECTS_TTL_MS].
+     *
+     * One call, because the tree answers "which Sessions belong to which Project" in one
+     * round trip and is the only method that does: `projects.list` has no membership and
+     * `projects.project_sessions` would cost one heavy call per Project. It is also the one
+     * call here that reads the whole Sessions table and probes git roots, and the Dashboard
+     * re-lists every two seconds, so it is cached: Projects change when the user edits one,
+     * not when a Session ticks. A Session created inside the window shows as No Project
+     * until the next read, which is the cost of not asking 30 times a minute.
+     *
+     * A refused or timed-out tree is not a failed listing: the last grouping is kept (or
+     * none), and the read is not retried until the window ends, so a slow tree cannot turn
+     * every listing into a timeout.
+     */
+    private fun projectOfSession(): Map<String, String> {
+        val now = System.currentTimeMillis()
+        val cached = projectsBySession
+        if (now - projectsReadAt < PROJECTS_TTL_MS) return cached
+        return try {
+            decode<ProjectsTreeResult>(call(GatewayMethod.ProjectsTree))
+                .projects
+                .filterNot { it.isNoProject }
+                .flatMap { project -> project.sessionIds.orEmpty().map { it to project.label } }
+                .toMap()
+                .also { projectsBySession = it }
+        } catch (_: GatewayFailure) {
+            cached
+        }.also { projectsReadAt = now }
+    }
 
     override suspend fun listLiveSessions(): List<Session> = listStoredSessions().filter { it.status.isLive }
 
@@ -457,6 +500,9 @@ class BifrostConnection(
 
         /** Hermes's event when an Approval stops waiting, whoever ended it. */
         const val CANCEL_EVENT = "request.cancel"
+
+        /** How long one `projects.tree` answer stands; see [projectOfSession]. */
+        const val PROJECTS_TTL_MS = 30_000L
 
         /** Hermes adds fields within a version; the generated models carry what Heimdall reads. */
         val json = Json { ignoreUnknownKeys = true }

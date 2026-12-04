@@ -142,6 +142,31 @@ class BifrostConnectionTest : HermesGatewayContract() {
             assertEquals(REQUEST_ID, session.approvalId)
         }
 
+    @Test
+    fun `a Session carries the Project projects tree places it in`() =
+        runTest {
+            val projects = gateway().listStoredSessions().map { it.project }
+
+            // s-3 is in the tree's Home bucket, which is not a Project: it stays ungrouped.
+            assertEquals(listOf("Bambi", "Bambi", null), projects)
+        }
+
+    @Test
+    fun `a refused projects tree still lists every Session`() =
+        runTest {
+            val gateway = BifrostConnection(server.url("/").toString(), DEVICE_TOKEN)
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        MockResponse().withWebSocketUpgrade(FakeHermes(refuseProjects = true))
+                }
+
+            val stored = gateway.listStoredSessions()
+
+            assertEquals(3, stored.size, "grouping is a nicety; the listing must survive without it")
+            assertTrue(stored.all { it.project == null })
+        }
+
     private companion object {
         const val DEVICE_TOKEN = "test-device-token"
         const val REQUEST_ID = "req-7"
