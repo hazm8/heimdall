@@ -25,6 +25,24 @@
    }
   },
   {
+   "name": "client.capabilities",
+   "summary": "What the calling client handles, sent once per connection (after gateway.ready); returns the server\u2192client request methods this backend may send.",
+   "params": [
+    {
+     "name": "params",
+     "schema": {
+      "$ref": "#/components/schemas/ClientCapabilitiesParams"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/ClientCapabilitiesResult"
+    }
+   }
+  },
+  {
    "name": "prompt.submit",
    "summary": "Send a user turn to a live session; busy sessions queue / steer / redirect instead of refusing.",
    "params": [
@@ -268,6 +286,38 @@
     ],
     "title": "CatalogTier",
     "type": "string"
+   },
+   "ClientCapabilitiesResult": {
+    "additionalProperties": false,
+    "properties": {
+     "server_requests": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Server Requests",
+      "type": "array"
+     },
+     "declines_not_shown": {
+      "default": false,
+      "title": "Declines Not Shown",
+      "type": "boolean"
+     },
+     "canonical_clarify_batch": {
+      "default": false,
+      "title": "Canonical Clarify Batch",
+      "type": "boolean"
+     },
+     "client_activity": {
+      "default": false,
+      "title": "Client Activity",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "server_requests"
+    ],
+    "title": "ClientCapabilitiesResult",
+    "type": "object"
    },
    "ConnectionDisplay": {
     "additionalProperties": false,
@@ -1132,7 +1182,7 @@
    },
    "PendingApproval": {
     "additionalProperties": true,
-    "description": "One unresolved ``tools/approval.py`` gateway queue entry as ``server._approval_request_payload``\nrenders it (command redacted; ``choices`` precomputed). The key set is owned by the approval tool.",
+    "description": "One unresolved ``approval/gate.py`` gateway queue entry as ``server._approval_request_payload``\nrenders it (command redacted; ``choices`` precomputed). The key set is owned by the approval tool.",
     "properties": {
      "request_id": {
       "anyOf": [
@@ -2655,6 +2705,18 @@
        }
       ],
       "default": null
+     },
+     "cache_warm_until": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Cache Warm Until"
      }
     },
     "title": "Usage",

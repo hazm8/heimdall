@@ -5,7 +5,6 @@ import io.github.hazm8.heimdall.core.Session
 import io.github.hazm8.heimdall.core.SessionStatus
 import io.github.hazm8.heimdall.link.protocol.SessionActiveItem
 import io.github.hazm8.heimdall.link.protocol.SessionListRow
-import io.github.hazm8.heimdall.link.protocol.SessionResumeResult
 import io.github.hazm8.heimdall.link.protocol.TranscriptMessage
 
 // hermes-gateway-v1 rows to domain types.
@@ -22,8 +21,12 @@ internal fun liveStatus(wire: String): SessionStatus =
     }
 
 /**
- * A stored Session, with the live row tracking it and any status this connection already
- * decided.
+ * A stored Session, with the live row tracking it, any status this connection already
+ * decided, and the Approval Hermes is waiting on it for.
+ *
+ * A pending Approval outranks both: it is the only thing that makes an answer possible,
+ * and `session.active_list` reports the Session as `waiting` while it pends without ever
+ * naming the request. See [BifrostConnection] for where that id comes from.
  *
  * shortcut: `session.list` carries no Project, parent or Profile, so those stay empty
  * until Bifrost exposes the live tree, and a stored Session with no live row reads as
@@ -32,34 +35,26 @@ internal fun liveStatus(wire: String): SessionStatus =
 internal fun SessionListRow.toSession(
     active: SessionActiveItem?,
     decided: SessionStatus?,
+    approvalId: String? = null,
 ): Session {
-    val status = decided ?: active?.status?.let(::liveStatus) ?: SessionStatus.Idle
+    val status =
+        when {
+            approvalId != null -> SessionStatus.Waiting
+            decided != null -> decided
+            else -> active?.status?.let(::liveStatus) ?: SessionStatus.Idle
+        }
     return Session(
         id = id,
         title = title.ifBlank { id },
         status = status,
         preview = preview.ifBlank { null },
         lastActiveAt = (active?.lastActive ?: startedAt).toLong(),
+        approvalId = approvalId,
         project = null,
         profile = "default",
         demandsAttention = status.demandsAttention,
     )
 }
-
-/** The Session `session.resume` just attached, in the status the caller asked for. */
-internal fun SessionResumeResult.toSession(
-    requestedId: String,
-    status: SessionStatus,
-): Session =
-    Session(
-        id = storedSessionId ?: sessionId.ifBlank { requestedId },
-        title = info.title.ifBlank { requestedId },
-        status = status,
-        lastActiveAt = (startedAt ?: info.turnStartedAt ?: 0.0).toLong(),
-        project = info.project?.name,
-        profile = info.profileName ?: "default",
-        demandsAttention = status.demandsAttention,
-    )
 
 /** One Transcript row. A tool or reasoning row keeps its words in `text` or `reasoning`. */
 internal fun TranscriptMessage.toAgentMessage(index: Int): AgentMessage =

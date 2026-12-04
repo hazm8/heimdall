@@ -93,16 +93,36 @@ class HeimdallAppState(
         load()
     }
 
-    /** Re-list after a failure. Does nothing while connected or while a load is in flight. */
-    fun retry() {
-        if (connected || loading) return
-        connectionError = null
-        load()
+    /** The one re-list loop, kept so a second call cannot start a second clock. */
+    private var following: Job? = null
+
+    /**
+     * Re-list on a short clock.
+     *
+     * Hermes announces an Approval only to a Device already attached to that Session, and
+     * its `sessions.changed` signal carries no status, so a Session that starts waiting on
+     * the PC reaches the Dashboard on the next listing and no sooner. Two seconds is the
+     * "within a couple of seconds" the Delivery is judged by.
+     */
+    fun followChanges() {
+        if (following != null) return
+        following =
+            scope.launch {
+                while (true) {
+                    delay(REFRESH_INTERVAL_MS)
+                    if (connected) load(quiet = true)
+                }
+            }
     }
 
     private var loading = false
 
-    private fun load() {
+    /**
+     * List once. The first listing decides whether the Dashboard is Connected and opens the
+     * change subscription; a later one is a background tick, and [quiet] keeps a transient
+     * failure from replacing a good list with an error panel.
+     */
+    private fun load(quiet: Boolean = false) {
         if (loading) return
         loading = true
         scope.launch {
@@ -116,9 +136,18 @@ class HeimdallAppState(
                         subscribed = true
                         gateway.subscribeToChanges { changed -> onSessionChanged(changed) }
                     }
-                }.onFailure { failure -> connectionError = failure.message ?: "Bifrost did not answer" }
+                }.onFailure { failure ->
+                    if (!quiet) connectionError = failure.message ?: "Bifrost did not answer"
+                }
             loading = false
         }
+    }
+
+    /** Re-list after a failure. Does nothing while connected or while a load is in flight. */
+    fun retry() {
+        if (connected || loading) return
+        connectionError = null
+        load()
     }
 
     /** Every Session demanding the user's eyes. See GLOSSARY.md:Attention. */
@@ -193,9 +222,16 @@ class HeimdallAppState(
         screen = Screen.Dashboard
     }
 
-    fun allowApproval() = answerApproval(approve = true)
-
-    fun denyApproval() = answerApproval(approve = false)
+    /** Answer the Selection's pending Approval, once. See GLOSSARY.md:Approval. */
+    fun answerApproval(approve: Boolean) {
+        val session = selection() ?: return
+        val approvalId = session.approvalId ?: return
+        scope.launch {
+            val result = gateway.answerApproval(session.id, approvalId, approve)
+            record(session.id, Refusal.Call.Approval, success = result.success, reason = result.error)
+            loadTranscript(session.id)
+        }
+    }
 
     /** True while the Prompt field owns the Deck's focus. See GLOSSARY.md:Composing. */
     var composing by mutableStateOf(false)
@@ -231,16 +267,6 @@ class HeimdallAppState(
     fun interrupt() {
         val id = selectionId ?: return
         scope.launch { gateway.interruptSession(id) }
-    }
-
-    private fun answerApproval(approve: Boolean) {
-        val session = selection() ?: return
-        val approvalId = session.approvalId ?: return
-        scope.launch {
-            val result = gateway.answerApproval(session.id, approvalId, approve)
-            record(session.id, Refusal.Call.Approval, success = result.success, reason = result.error)
-            loadTranscript(session.id)
-        }
     }
 
     /**
@@ -315,6 +341,9 @@ fun Session.isWaitingOnApproval(): Boolean = status == SessionStatus.Waiting && 
 
 /** How long the Selection must rest before its Transcript is prefetched. */
 internal const val PREFETCH_DEBOUNCE_MS = 300L
+
+/** How often a connected app re-lists, so a change raised on the PC arrives. */
+internal const val REFRESH_INTERVAL_MS = 2_000L
 
 /** Grep this tag on the Thor for the session.history timing lines. */
 private const val TIMING_TAG = "Heimdall.FocusTiming"

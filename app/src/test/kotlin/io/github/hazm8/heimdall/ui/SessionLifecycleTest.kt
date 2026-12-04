@@ -52,7 +52,7 @@ class SessionLifecycleTest {
             assertTrue(state.transcripts.getValue(waiting.id).isNotEmpty())
 
             // Answer the Approval from the Action Deck: Waiting clears.
-            state.allowApproval()
+            state.answerApproval(approve = true)
             val approved = state.selection()!!
             assertEquals(SessionStatus.Working, approved.status)
             assertNull(approved.approvalId)
@@ -137,7 +137,7 @@ class SessionLifecycleTest {
             }
             val waiting = state.selection()!!
 
-            state.allowApproval()
+            state.answerApproval(approve = true)
 
             assertEquals(Refusal.Call.Approval, state.refusals[waiting.id]?.call)
             assertEquals("not_found", state.refusals[waiting.id]?.reason)

@@ -1,5 +1,7 @@
 package io.github.hazm8.heimdall.link
 
+import io.github.hazm8.heimdall.core.Session
+import io.github.hazm8.heimdall.core.SessionStatus
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -8,8 +10,11 @@ import okhttp3.mockwebserver.RecordedRequest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * [BifrostConnection] against a local fake server: a real WebSocket, real JSON-RPC
@@ -19,9 +24,13 @@ import org.junit.jupiter.api.Test
 class BifrostConnectionTest : HermesGatewayContract() {
     private lateinit var server: MockWebServer
 
+    /** The PC reachable through the fake server, so a test can raise an Approval. */
+    private var hermes = FakeHermes()
+
     @BeforeEach
     fun serveBifrost() {
-        server = serve(FakeHermes())
+        hermes = FakeHermes()
+        server = serve(hermes)
     }
 
     @AfterEach
@@ -74,7 +83,32 @@ class BifrostConnectionTest : HermesGatewayContract() {
             assertEquals("permission_denied", result.error)
         }
 
+    @Test
+    fun `the Device answers server requests before it asks for anything`() =
+        runTest {
+            gateway().listStoredSessions()
+
+            assertTrue(hermes.advertised, "Hermes withholds every Approval from a Device that never said so")
+        }
+
+    @Test
+    fun `an Approval raised on the PC reaches the Deck with the id it must answer`() =
+        runTest {
+            val gateway = gateway()
+            val reached = CompletableFuture<Session>()
+            gateway.subscribeToChanges { if (it.approvalId == REQUEST_ID) reached.complete(it) }
+            gateway.listStoredSessions()
+
+            hermes.raiseApproval("s-2", REQUEST_ID)
+
+            val session = reached.get(CALLBACK_SECONDS, TimeUnit.SECONDS)
+            assertEquals(SessionStatus.Waiting, session.status)
+            assertEquals(REQUEST_ID, session.approvalId)
+        }
+
     private companion object {
         const val DEVICE_TOKEN = "test-device-token"
+        const val REQUEST_ID = "req-7"
+        const val CALLBACK_SECONDS = 5L
     }
 }
