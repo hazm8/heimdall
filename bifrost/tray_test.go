@@ -28,8 +28,8 @@ func TestTrayStateIsConnectedWhenADeviceSocketIsLive(t *testing.T) {
 	if got.Device == nil || got.Device.Name != "thor" {
 		t.Fatalf("device = %+v, want thor", got.Device)
 	}
-	if got.Seen != "seen now" {
-		t.Fatalf("seen = %q, want seen now", got.Seen)
+	if got.Seen.String() != "seen now" {
+		t.Fatalf("seen = %q, want seen now", got.Seen.String())
 	}
 	if tint := tintFor(got.State); tint != tintConnected {
 		t.Fatalf("tint = %v, want connected", tint)
@@ -54,8 +54,8 @@ func TestTrayStateIsListeningWhenNoThorIsConnected(t *testing.T) {
 	if got.Headline != "Waiting for the Thor" {
 		t.Fatalf("headline = %q, want Waiting for the Thor", got.Headline)
 	}
-	if got.Seen != "last seen 21:45" {
-		t.Fatalf("seen = %q, want last seen 21:45", got.Seen)
+	if got.Seen.String() != "last seen 21:45" {
+		t.Fatalf("seen = %q, want last seen 21:45", got.Seen.String())
 	}
 	if tint := tintFor(got.State); tint != tintListening {
 		t.Fatalf("tint = %v, want listening", tint)
@@ -148,7 +148,7 @@ func TestPopupUsesTheShippedTokensAndTypography(t *testing.T) {
 	html := renderPopup(trayPage{Now: time.Now(), Model: trayModel{
 		State: stateConnected, Headline: "Connected",
 		Device: &Device{Name: "thor", Role: Operator},
-		Seen:   "seen now", Address: "100.122.88.89:8790",
+		Seen:   seenAt{Lead: "seen ", Bold: "now"}, Address: "100.122.88.89:8790",
 		Hermes: hermesReadiness{Ready: true, Known: true},
 	}})
 
@@ -172,12 +172,12 @@ func TestPopupShowsTheConnectedDevicesFacts(t *testing.T) {
 	html := popupHTML(trayModel{
 		State: stateConnected, Headline: "Connected",
 		Device:  &Device{Name: "thor", Role: Operator},
-		Seen:    "seen now",
+		Seen:    seenAt{Lead: "seen ", Bold: "now"},
 		Address: "100.122.88.89:8790",
 		Hermes:  hermesReadiness{Ready: true, Known: true, At: now},
 	}, now)
 
-	for _, want := range []string{"Connected", "thor · Operator · seen now", "Hermes", "ready", "100.122.88.89:8790", "New Pairing Code"} {
+	for _, want := range []string{"Connected", "<b>thor</b> · Operator · seen now", "Hermes", "ready", "100.122.88.89:8790", "New Pairing Code"} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("state A is missing %q", want)
 		}
@@ -190,12 +190,12 @@ func TestPopupShowsWaitingForTheThor(t *testing.T) {
 	html := popupHTML(trayModel{
 		State: stateListening, Headline: "Waiting for the Thor",
 		Device:  &Device{Name: "thor", Role: Operator},
-		Seen:    "last seen 21:45",
+		Seen:    seenAt{Lead: "last seen ", Bold: "21:45"},
 		Address: "100.122.88.89:8790",
 		Hermes:  hermesReadiness{Ready: true, Known: true, At: now},
 	}, now)
 
-	for _, want := range []string{"Waiting for the Thor", "last seen 21:45 · thor", "New Pairing Code"} {
+	for _, want := range []string{"Waiting for the Thor", "last seen <b>21:45</b> · thor", "New Pairing Code"} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("state C is missing %q", want)
 		}
@@ -225,7 +225,7 @@ func TestPopupEscapesTheDeviceName(t *testing.T) {
 	html := popupHTML(trayModel{
 		State: stateConnected, Headline: "Connected",
 		Device: &Device{Name: `<script>alert("x")</script>`, Role: Operator},
-		Seen:   "seen now",
+		Seen:   seenAt{Lead: "seen ", Bold: "now"},
 	}, time.Now())
 
 	if strings.Contains(html, `<script>alert("x")</script>`) {
@@ -239,7 +239,7 @@ func TestPopupEscapesTheDeviceName(t *testing.T) {
 // With no Device there is nothing to mint a code for, so the button says why
 // instead of offering a dead action (#78).
 func TestPopupDisablesPairingWithNoDevice(t *testing.T) {
-	html := popupHTML(trayModel{State: stateListening, Headline: "Waiting for the Thor", Seen: "no Device paired yet"}, time.Now())
+	html := popupHTML(trayModel{State: stateListening, Headline: "Waiting for the Thor", Seen: seenAt{Lead: "no Device paired yet"}}, time.Now())
 
 	if strings.Contains(html, `data-action="pair">`) {
 		t.Fatal("pair button is enabled with no Device")

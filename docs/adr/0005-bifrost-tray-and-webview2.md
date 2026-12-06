@@ -52,7 +52,11 @@ Pinned dependencies:
 
 - The PC needs the WebView2 runtime. It ships with Windows 11 and is installed here.
   Without it there is no pop-up; the tray icon and `bifrost status` still carry the
-  state, and the log says why the window could not be created.
+  state, and the log names the WebView2 data directory and the likely cause.
+- The tray cannot keep showing the mockup's red "exited" tint: the mark lives inside
+  `bifrostd` and is removed when the process ends. A `stopped`/`exited` record maps to
+  red for the instant before that happens; a person sees the icon disappear, and
+  `bifrost status` reports the reason.
 - A Windows build must use `-ldflags "-H windowsgui"` (#77), or the tray opens beside a
   console window.
 - The pop-up is a second view of the same status record and Device store. It must not

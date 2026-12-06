@@ -122,7 +122,11 @@ of the daemon, not a second process, so it reads the same Device store, live soc
 and `status.json`.
 
 - The tint says what Bifrost is doing: ice when a Thor is connected, grey while
-  listening, amber while waiting for the address or for Hermes, red after it exited.
+  listening, and amber while waiting for the address or for Hermes. The mockup's
+  fourth, red tint is what a `stopped` or `exited` record maps to, but only for
+  the instant between that record being written and the daemon ending: the mark
+  belongs to `bifrostd`, so you see it disappear, not turn red. A Bifrost that
+  stopped says why in `bifrost status`.
 - Left-click opens a 340 px pop-up anchored bottom-right above the taskbar. It shows
   the connected Device and its Role, when it was last seen, whether Hermes is ready,
   the listen address, and **New Pairing Code**.

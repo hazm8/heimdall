@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"time"
 )
 
@@ -30,8 +29,10 @@ func (s trayState) String() string {
 }
 
 // iconTint selects the generated ICO. The colours are the mockup's: ice for a
-// live Thor, grey while listening, amber while waiting, red once Bifrost has
-// stopped.
+// live Thor, grey while listening, amber while waiting, red while the record
+// says Bifrost has stopped. That last tint is momentary: the tray lives inside
+// bifrostd and leaves with it, so in practice the mark disappears rather than
+// staying red (#78, README "The tray").
 type iconTint int
 
 const (
@@ -68,11 +69,21 @@ type trayModel struct {
 	State    trayState
 	Headline string
 	Device   *Device
-	Seen     string
+	Seen     seenAt
 	Hermes   hermesReadiness
 	Address  string
 	Reason   string
 }
+
+// seenAt is when the Thor was last here, split where the mockup changes
+// emphasis: state C lifts the time out of --dim, while "seen now" and
+// "never seen" stay plain.
+type seenAt struct {
+	Lead string // the words, e.g. "last seen "
+	Bold string // the part drawn in <b>, e.g. "21:45"
+}
+
+func (s seenAt) String() string { return s.Lead + s.Bold }
 
 // describeTray turns Bifrost's own state into the tray's. The live socket list
 // is the authority on "connected": status.json can lag a dial by a moment.
@@ -89,7 +100,7 @@ func describeTray(st status, recorded bool, listenAddr string, devices []Device,
 	if m.Device != nil && isConnected(connected, m.Device.Name) {
 		m.State = stateConnected
 		m.Headline = "Connected"
-		m.Seen = "seen now"
+		m.Seen = seenAt{Lead: "seen ", Bold: "now"}
 		return m
 	}
 	if st.State == statusListening {
@@ -97,16 +108,16 @@ func describeTray(st status, recorded bool, listenAddr string, devices []Device,
 			m.State = stateWaiting
 			m.Headline = "Waiting for Hermes"
 			if m.Device != nil {
-				m.Seen = lastSeenText(m.Device.LastSeen, now)
+				m.Seen = lastSeen(m.Device.LastSeen, now)
 			}
 			return m
 		}
 		m.State = stateListening
 		m.Headline = "Waiting for the Thor"
 		if m.Device != nil {
-			m.Seen = lastSeenText(m.Device.LastSeen, now)
+			m.Seen = lastSeen(m.Device.LastSeen, now)
 		} else {
-			m.Seen = "no Device paired yet"
+			m.Seen = seenAt{Lead: "no Device paired yet"}
 		}
 		return m
 	}
@@ -115,7 +126,7 @@ func describeTray(st status, recorded bool, listenAddr string, devices []Device,
 		m.Headline = "Waiting for the network"
 		m.Reason = st.Reason
 		if m.Device != nil {
-			m.Seen = lastSeenText(m.Device.LastSeen, now)
+			m.Seen = lastSeen(m.Device.LastSeen, now)
 		}
 		return m
 	}
@@ -153,12 +164,13 @@ func isConnected(names []string, want string) bool {
 	return false
 }
 
-// lastSeenText is how the pop-up says when the Thor was last here.
-func lastSeenText(ts int64, now time.Time) string {
+// lastSeen is how the pop-up says when the Thor was last here. The time is the
+// part the mockup lifts out of --dim; "never seen" has nothing to lift.
+func lastSeen(ts int64, now time.Time) seenAt {
 	if ts == 0 {
-		return "never seen"
+		return seenAt{Lead: "never seen"}
 	}
-	return fmt.Sprintf("last seen %s", time.Unix(ts, 0).In(now.Location()).Format("15:04"))
+	return seenAt{Lead: "last seen ", Bold: time.Unix(ts, 0).In(now.Location()).Format("15:04")}
 }
 
 // groupPairCode spaces a Pairing Code the way state B draws it: 4-3-3, so it
