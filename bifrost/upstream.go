@@ -23,6 +23,7 @@ const (
 // shortcut: a dial costs one CLI start; move to the control pipe if reconnects matter.
 func mint(hermesPath string) (url, ticket string, err error) {
 	cmd := exec.Command(hermesPath, "gateway", "attach", "--json")
+	hideConsole(cmd)
 	raw, err := cmd.Output()
 	if err != nil {
 		return "", "", fmt.Errorf("hermes gateway attach failed: %w", err)

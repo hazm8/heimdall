@@ -41,7 +41,9 @@ a Thor cannot start a Session on the PC.
 ```
 
 It runs as a **Task Scheduler task at logon**, as Harry — Hermes only mints tickets for
-the same Windows user, so a LocalSystem service cannot work. To (re)install:
+the same Windows user, so a LocalSystem service cannot work. The task must run the
+`-H windowsgui` build (`bifrostd.exe`): a plain `go build` there opens a blank console
+window at every logon (#77). To (re)install:
 
 ```powershell
 $action = New-ScheduledTaskAction -Execute 'M:\Heimdall\bifrost\bifrostd.exe' -Argument 'serve -listen 100.122.88.89:8790 -admin 127.0.0.1:8791 -data "C:\Users\Harry\AppData\Local\Bifrost" -hermes "M:\Hermes\hermes-agent\.hermes\bin\hermes.exe" -log "C:\Users\Harry\AppData\Local\Bifrost\bifrost.log"'
