@@ -3,6 +3,7 @@
 package main
 
 import (
+	"log"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -164,6 +165,7 @@ func (t *windowsTray) create() {
 		},
 	})
 	if view == nil {
+		log.Printf("bifrost: no pop-up: WebView2 could not create a window (is the WebView2 runtime installed? data directory %s); the tray icon and `bifrost status` still show the state", t.dataDir)
 		close(t.ready)
 		return
 	}

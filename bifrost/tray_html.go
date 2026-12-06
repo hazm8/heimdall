@@ -39,7 +39,7 @@ type trayPage struct {
 	FontCSS     template.CSS
 	DotClass    string
 	StateCaps   string
-	Subtitle    string
+	Subtitle    []subtitlePart
 	HermesLabel string
 	GroupedCode string
 	CanPair     bool
@@ -47,6 +47,32 @@ type trayPage struct {
 	StrutColor  string
 	ExpiryText  string
 	ExpiresAttr string
+}
+
+// subtitlePart is one run of the line under the headline. Bold is the part the
+// mockup draws in <b>, in the mist tone rather than --dim.
+type subtitlePart struct {
+	Text string
+	Bold bool
+}
+
+// subtitle says when the Thor was last here, in the mockup's order and with
+// its emphasis: state A lifts the Device name, state C lifts the time.
+func (m trayModel) subtitle() []subtitlePart {
+	if m.Device == nil {
+		return []subtitlePart{{Text: m.Seen.String()}}
+	}
+	if m.State == stateConnected {
+		return []subtitlePart{
+			{Text: m.Device.Name, Bold: true},
+			{Text: " · " + roleLabel(m.Device.Role) + " · " + m.Seen.String()},
+		}
+	}
+	parts := []subtitlePart{{Text: m.Seen.Lead}}
+	if m.Seen.Bold != "" {
+		parts = append(parts, subtitlePart{Text: m.Seen.Bold, Bold: true})
+	}
+	return append(parts, subtitlePart{Text: " · " + m.Device.Name})
 }
 
 func renderPopup(p trayPage) string {
@@ -57,15 +83,7 @@ func renderPopup(p trayPage) string {
 	p.CanPair = p.Model.Device != nil
 	p.GroupedCode = groupPairCode(p.Code)
 	p.ArchColor, p.StrutColor = p.Model.State.archColours()
-	if p.Model.Device != nil {
-		if p.Model.State == stateConnected {
-			p.Subtitle = p.Model.Device.Name + " · " + roleLabel(p.Model.Device.Role) + " · " + p.Model.Seen
-		} else {
-			p.Subtitle = p.Model.Seen + " · " + p.Model.Device.Name
-		}
-	} else {
-		p.Subtitle = p.Model.Seen
-	}
+	p.Subtitle = p.Model.subtitle()
 	if !p.Expires.IsZero() {
 		p.ExpiryText = "expires " + p.Expires.In(p.Now.Location()).Format("15:04")
 		p.ExpiresAttr = p.Expires.UTC().Format(time.RFC3339)
@@ -184,7 +202,7 @@ html,body{width:340px;overflow:hidden;background:var(--ground);color:var(--pearl
 <div class="note">Pairing <b>{{with .Model.Device}}{{.Name}}{{end}}</b> again replaces its device token. The old one stops working once this code is used.</div>
 <button class="btn quiet" data-action="cancel">Cancel</button>
 {{else}}<div class="hero{{if ne .StateCaps "live"}} muted{{end}}">{{.Model.Headline}}</div>
-<div class="sub">{{.Subtitle}}</div>
+<div class="sub">{{range .Subtitle}}{{if .Bold}}<b>{{.Text}}</b>{{else}}{{.Text}}{{end}}{{end}}</div>
 <div class="link"><span class="g"></span><span class="i"></span><span class="rest"></span></div>
 <div class="kv"><span>Hermes</span><span>{{.HermesLabel}}</span></div>
 <div class="kv"><span>Address</span><span>{{.Model.Address}}</span></div>
