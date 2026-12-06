@@ -39,6 +39,7 @@ const (
 	hwndTopmost    = ^uintptr(0) // (HWND)-1
 	swpNoZOrder    = 0x0004
 	swpNoActivate  = 0x0010
+	swpFrameChange = 0x0020
 	swpShowWindow  = 0x0040
 	spiGetWorkArea = 0x0030
 
@@ -246,21 +247,26 @@ func (t *windowsTray) dispatch(f func()) {
 
 // watchFocus closes the pop-up when it loses focus, as the mockup's behaviour
 // asks (#78). Polling is enough here: the window is small, and it costs one
-// GetForegroundWindow every 200 ms only while it is open.
+// GetForegroundWindow every 200 ms only while it is open. It only starts
+// counting once the window has actually held focus, so a refused
+// SetForegroundWindow leaves the pop-up open instead of flashing it away.
 func (t *windowsTray) watchFocus() {
 	time.Sleep(300 * time.Millisecond)
+	hadFocus := false
 	for t.visible.Load() {
-		time.Sleep(200 * time.Millisecond)
 		t.mu.Lock()
 		hwnd := t.hwnd
 		t.mu.Unlock()
 		if hwnd == 0 {
 			return
 		}
-		if getForeground() != hwnd {
+		if getForeground() == hwnd {
+			hadFocus = true
+		} else if hadFocus {
 			t.hide()
 			return
 		}
+		time.Sleep(200 * time.Millisecond)
 	}
 }
 
@@ -272,7 +278,7 @@ func (t *windowsTray) place(hwnd uintptr) {
 	x := int(r.Right) - popupWidth - popupMargin
 	y := int(r.Bottom) - height - popupMargin
 	procSetWindowPos.Call(hwnd, hwndTopmost, uintptr(x), uintptr(y),
-		uintptr(popupWidth), uintptr(height), swpShowWindow|swpNoZOrder|swpNoActivate)
+		uintptr(popupWidth), uintptr(height), swpShowWindow|swpNoZOrder|swpNoActivate|swpFrameChange)
 }
 
 func (t *windowsTray) placeSize(hwnd uintptr, height int) {
