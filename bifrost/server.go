@@ -63,6 +63,20 @@ func (s *sockets) cut(name string) {
 	}
 }
 
+// names lists Devices holding a live socket right now. It is the tray's
+// authority for "connected", which is fresher than status.json.
+func (s *sockets) names() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]string, 0, len(s.byName))
+	for name, conns := range s.byName {
+		if len(conns) > 0 {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 func (p *peer) write(kind int, data []byte) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -127,6 +141,16 @@ func serve(args []string) {
 
 	go adminServer(*admin, store, ac, live, *listen, st)
 
+	// The tray is part of the daemon: it reads the same store, sockets and
+	// status record, so there is no IPC. It starts before the bind so a cold
+	// logon shows "waiting" rather than nothing (#78).
+	tray := newTrayController(store, live, st, adminURL(*admin), *listen, func() error {
+		_, _, err := mint(*hermes)
+		return err
+	})
+	startTray(tray, *data)
+	go tray.probeHermes()
+
 	ln, err := bindWhenReady(*listen, func(w waiting) { st.waiting(*listen, w) })
 	if err != nil {
 		st.fatal("cannot listen on %s: %v", *listen, err)
@@ -154,6 +178,14 @@ func serve(args []string) {
 // adminServer is loopback only: the `bifrost pair|revoke|devices` commands run as
 // the same user and talk to it. Nothing on the network can reach these routes.
 func adminServer(addr string, store *Store, ac *audit, live *sockets, listen string, st *statusWriter) {
+	if err := http.ListenAndServe(addr, adminHandler(store, ac, live, listen)); err != nil {
+		st.fatal("bifrost admin: %v", err)
+	}
+}
+
+// adminHandler is the loopback admin surface, without the listener, so tests
+// can drive it over httptest and exercise the same route the tray uses.
+func adminHandler(store *Store, ac *audit, live *sockets, listen string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /codes", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
@@ -193,9 +225,7 @@ func adminServer(addr string, store *Store, ac *audit, live *sockets, listen str
 	mux.HandleFunc("GET /devices", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, 200, "", map[string]any{"devices": store.list()})
 	})
-	if err := http.ListenAndServe(addr, mux); err != nil {
-		st.fatal("bifrost admin: %v", err)
-	}
+	return mux
 }
 
 func answer(w http.ResponseWriter, status int, problem string, data any) {

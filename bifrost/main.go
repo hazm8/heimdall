@@ -59,11 +59,17 @@ func adminURL(hostport string) string { return "http://" + hostport }
 
 // adminCall posts one JSON request to the running daemon and returns its body.
 func adminCall(method, path, hostport string, body any, out any) error {
+	return adminCallBase(adminURL(hostport), method, path, body, out)
+}
+
+// adminCallBase is adminCall against an explicit base URL, so the tray can be
+// pointed at a test server as well as the real loopback listener.
+func adminCallBase(base, method, path string, body any, out any) error {
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest(method, adminURL(hostport)+path, bytes.NewReader(payload))
+	req, err := http.NewRequest(method, base+path, bytes.NewReader(payload))
 	if err != nil {
 		return err
 	}

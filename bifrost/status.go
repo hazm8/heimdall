@@ -44,10 +44,12 @@ type status struct {
 // statusWriter records Bifrost's state on disk. Every write replaces the file
 // atomically, so a reader never sees half a record.
 type statusWriter struct {
-	mu    sync.Mutex
-	path  string
-	state string    // the last state written, so Since resets when it changes
-	since time.Time // when the current state began
+	mu       sync.Mutex
+	path     string
+	state    string    // the last state written, so Since resets when it changes
+	since    time.Time // when the current state began
+	last     status    // the last record, for the in-process tray
+	recorded bool
 }
 
 func newStatusWriter(dir string) *statusWriter {
@@ -66,6 +68,7 @@ func (w *statusWriter) write(s status) {
 	}
 	s.Since = stamp(w.since)
 	s.At = stamp(now)
+	w.last, w.recorded = s, true
 	raw, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		log.Printf("bifrost: cannot record status: %v", err)
@@ -109,6 +112,13 @@ func (w *statusWriter) fatal(format string, args ...any) {
 	reason := fmt.Sprintf(format, args...)
 	w.giveUp(reason)
 	log.Fatalf("bifrost: %s", reason)
+}
+
+// snapshot is the record the in-process tray draws, without a disk read.
+func (w *statusWriter) snapshot() (status, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.last, w.recorded
 }
 
 // readStatus reads the state Bifrost last recorded. It works when the daemon
