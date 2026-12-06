@@ -115,6 +115,36 @@ answers is reported as *"it stopped without saying why"*, never as healthy.
 
 Type the code and `100.122.88.89:8790` into Heimdall's Setup screen.
 
+## The tray
+
+On Windows, `bifrostd.exe` puts the Bifrost mark in the notification area. It is part
+of the daemon, not a second process, so it reads the same Device store, live sockets
+and `status.json`.
+
+- The tint says what Bifrost is doing: ice when a Thor is connected, grey while
+  listening, amber while waiting for the address or for Hermes, red after it exited.
+- Left-click opens a 340 px pop-up anchored bottom-right above the taskbar. It shows
+  the connected Device and its Role, when it was last seen, whether Hermes is ready,
+  the listen address, and **New Pairing Code**.
+- **New Pairing Code** calls the loopback `POST /codes` route for the current Device,
+  exactly as `bifrost pair` does, and shows the code in 4-3-3 groups with a five-minute
+  countdown. Cancel returns to the previous state. The code is never written to a log.
+  Re-pairing the same name replaces that Device's token when the code is redeemed.
+- Esc or losing focus closes the pop-up. Right-click shows the tray menu; **Quit** stops
+  Bifrost (the scheduled task's restart policy decides whether it comes back).
+- "Hermes ready" is the last answer from `hermes gateway attach --json`: checked at
+  start and again when the pop-up opens if the answer is stale. A failed check shows
+  *not ready* and the tray turns amber.
+
+The pop-up is drawn with WebView2 (`github.com/jchv/go-webview2`), so it renders the
+signed-off mockup's own HTML/CSS and embedded IBM Plex fonts
+([OFL](assets/IBM-Plex-OFL.txt)). The tray icon is `fyne.io/systray`. Both are pure Go,
+so the build stays one binary with no cgo. The window's WebView2 data lives under
+`webview2/` in the data directory. The PC needs the WebView2 runtime; Windows 11 has it.
+
+Off Windows, this section does not apply: the daemon still serves and `bifrost status`
+is the way to read it.
+
 ## Routes
 
 | Route | Who | What |

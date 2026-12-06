@@ -58,7 +58,10 @@ call whether Bifrost is there.
   audit, and passes frames through to Hermes's own `/api/ws`. Nothing in `:app` or `:link`
   knows it exists: to Heimdall it is just a WebSocket with a bearer token. Its method
   table is generated from `link/protocol/allowlist.json`, the same file the Thor's
-  adapter is generated from, so the two halves cannot name different methods.
+  adapter is generated from, so the two halves cannot name different methods. On Windows
+  the same binary also owns the notification-area mark and its WebView2 pop-up
+  ([ADR-0005](docs/adr/0005-bifrost-tray-and-webview2.md)); the state mapping and the
+  pairing client are ordinary Go, and only the systray/Win32 shell is `_windows.go`.
 
 ### Allowed Module Dependencies
 

@@ -32,6 +32,17 @@ func newAudit(dir string) (*audit, error) {
 	return a, a.open()
 }
 
+// close releases the audit file, so a test (or a clean shutdown) can remove the
+// data directory on Windows, where an open handle blocks it.
+func (a *audit) close() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.out != nil {
+		a.out.(*os.File).Close()
+		a.out = nil
+	}
+}
+
 func (a *audit) open() error {
 	if a.out != nil {
 		a.out.(*os.File).Close()
