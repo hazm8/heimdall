@@ -127,14 +127,17 @@ Kanban dispatches work and shows what is running now. It is not a record.
 | Format, detekt, Android Lint, tests, architecture rules | `./gradlew check` | Locally, and the `check` CI job |
 | Bifrost Go tests | `go test ./...` | The `bifrost` CI job |
 | A PR must close an issue | `check.yml`, `Every PR closes an issue` | Red PR before the build starts |
+| `main` changes only through a PR whose `check` and `bifrost` are green | Branch protection on `main` (#72) | GitHub refuses the push or the merge; an admin can override |
 | A card must carry an open issue | `tracking_audit.py`, every 2h | Telegram message |
+
+Because `main` has required checks, a Kanban card can use a PR completion
+contract (`hazm8/heimdall` or the PR URL): it completes only once that PR's
+required checks pass.
 
 **Not yet enforced — recommended next**
 
-1. **Branch protection on `main`**: require both checks, forbid direct pushes.
-   This is what turns the CI gate from advice into a veto.
-2. **A PR template** so the body headings are not remembered, they are filled.
-3. **Archive superseded cards** so the audit stays quiet.
+1. **A PR template** so the body headings are not remembered, they are filled.
+2. **Archive superseded cards** so the audit stays quiet.
 
 ## 6. When it goes wrong
 
